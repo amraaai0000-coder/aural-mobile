@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+
+import '../models/turn_models.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+
+/// One plain "You:" or "Aural:" line, never a bubble.
+class TurnText extends StatelessWidget {
+  const TurnText({
+    super.key,
+    required this.message,
+    this.dimmed = false,
+    this.textAlign = TextAlign.start,
+  });
+
+  final ChatMessage message;
+  final bool dimmed;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final blue = p.isDark ? AppColors.auralBlue : const Color(0xFF2B6CA3);
+    final labelColor = message.fromUser ? p.textMuted : blue;
+    final bodyColor = dimmed
+        ? (message.fromUser ? p.textSecondary : blue)
+        : p.textPrimary;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: message.fromUser ? 'You: ' : 'Aural: ',
+            style: TextStyle(color: labelColor),
+          ),
+          TextSpan(text: message.text, style: TextStyle(color: bodyColor)),
+        ],
+      ),
+      textAlign: textAlign,
+      style: const TextStyle(fontSize: 16, height: 1.45),
+    );
+  }
+}
+
+/// "Aural:" followed by three animated dots.
+class PendingReply extends StatefulWidget {
+  const PendingReply({super.key});
+
+  @override
+  State<PendingReply> createState() => _PendingReplyState();
+}
+
+class _PendingReplyState extends State<PendingReply>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Aural: ',
+          style: TextStyle(color: AppColors.auralBlue, fontSize: 16),
+        ),
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.textPrimary.withValues(
+                      alpha: 0.25 +
+                          0.75 *
+                              (1 -
+                                  ((_controller.value * 3 - i) % 3)
+                                      .clamp(0.0, 1.0)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

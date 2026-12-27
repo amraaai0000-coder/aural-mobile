@@ -1,0 +1,40 @@
+import '../core/api_client.dart';
+import '../models/role_model.dart';
+import '../models/turn_models.dart';
+
+// Older services import ServiceException from this file.
+export '../core/service_exception.dart';
+
+class RoleplayService {
+  RoleplayService(this._api);
+
+  static const String rolesPath = '/api/roleplay/roles';
+  static const String turnPath = '/api/roleplay/turn';
+  static const String ttsPath = '/api/roleplay/tts';
+
+  final ApiClient _api;
+
+  Future<List<RoleModel>> fetchRoles() async {
+    final response = await _api.getJson(rolesPath);
+    final list = response is Map<String, dynamic> ? response['roles'] : response;
+    if (list is! List) {
+      throw const ApiException(message: 'Unexpected roles response.');
+    }
+    return [
+      for (final item in list)
+        if (item is Map<String, dynamic>) RoleModel.fromJson(item),
+    ];
+  }
+
+  Future<RoleplayTurnResponse> turn(RoleplayTurnRequest request) async {
+    final response = await _api.postJson(turnPath, request.toJson());
+    if (response is! Map<String, dynamic>) {
+      throw const ApiException(message: 'Unexpected roleplay response.');
+    }
+    return RoleplayTurnResponse.fromJson(
+      response,
+      fallbackVoiceId: request.voiceId,
+      fallbackLang: request.targetLang,
+    );
+  }
+}
