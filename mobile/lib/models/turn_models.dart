@@ -192,7 +192,10 @@ class RoleplayTurnRequest {
 
 /// Removes emotion/sound tags such as [laughs] from on-screen text.
 String stripSoundTags(String text) => text
-    .replaceAll(RegExp(r'\[[a-z_ ]{2,24}\]|<\/?[a-z_ ]{2,24}\/?>'), '')
+    .replaceAll(
+      RegExp(r'\[[a-z_ ]{2,24}\]|<\/?[a-z_ ]{2,24}\/?>', caseSensitive: false),
+      '',
+    )
     .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
     .trim();
 
