@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
+import '../core/api_client.dart';
 import '../models/role_model.dart';
+import '../models/session_model.dart';
 import '../models/turn_models.dart';
+import '../models/voice_session_state.dart';
 import '../repositories/catalog_repository.dart';
 import '../services/roleplay_service.dart';
 import 'voice_session_viewmodel.dart';
@@ -53,20 +56,67 @@ class RoleplayViewModel extends VoiceSessionViewModel {
   @override
   String get ttsPath => RoleplayService.ttsPath;
 
+  /// Chosen by the learner at the start of the session.
+  String? sessionLang;
+
   @override
-  Future<TurnResult> sendTurn(String userText) async {
-    final response = await _service.turn(
-      RoleplayTurnRequest(
+  String get sttLang => sessionLang ?? 'unknown';
+
+  RoleplayTurnRequest _request(String userText) => RoleplayTurnRequest(
         roleId: role.id,
         userText: userText,
         nativeLang: nativeLang,
         targetLang: targetLang,
         voiceId: voiceId,
         sessionId: sessionId,
-      ),
-    );
+      );
+
+  @override
+  Future<void> openSession() async {
+    if (sessionId != null || messages.isNotEmpty) return;
+    final started = epoch;
+    thinking = true;
+    orbState = OrbState.thinking;
+    refresh();
+    try {
+      final response = await _service.start(_request(''));
+      if (started != epoch) return;
+      sessionId = response.sessionId;
+      thinking = false;
+      messages.add(ChatMessage(
+        fromUser: false,
+        text: response.replyText,
+        id: response.messageId,
+      ));
+      await speakReply(response.messageId, response.audioCues, started);
+    } on ApiException catch (e) {
+      if (started == epoch) error = e.message;
+    } catch (_) {
+      if (started == epoch) error = 'Could not start the roleplay.';
+    } finally {
+      if (started == epoch) thinking = false;
+    }
+  }
+
+  Future<void> resume(SessionDetail detail) async {
+    final saved = detail.summary.voiceId;
+    if (saved != null) setVoice(saved);
+    await restore(detail.summary.id, detail.messages);
+    // Older sessions have no choice stored and use the target language.
+    final lang = detail.sessionLang ?? targetLang;
+    sessionLang = lang.isEmpty ? null : lang;
+  }
+
+  @override
+  void onSessionCleared() => sessionLang = null;
+
+  @override
+  Future<TurnResult> sendTurn(String userText) async {
+    final response = await _service.turn(_request(userText));
+    sessionLang = response.sessionLang;
     return TurnResult(
       sessionId: response.sessionId,
+      messageId: response.messageId,
       replyText: stripSoundTags(response.replyText),
       audioCues: response.audioCues,
     );

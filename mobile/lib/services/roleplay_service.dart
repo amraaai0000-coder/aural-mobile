@@ -11,6 +11,7 @@ class RoleplayService {
   static const String rolesPath = '/api/roleplay/roles';
   static const String turnPath = '/api/roleplay/turn';
   static const String ttsPath = '/api/roleplay/tts';
+  static const String startPath = '/api/roleplay/start';
 
   final ApiClient _api;
 
@@ -24,6 +25,22 @@ class RoleplayService {
       for (final item in list)
         if (item is Map<String, dynamic>) RoleModel.fromJson(item),
     ];
+  }
+
+  /// Opens a session with the "which language" question.
+  Future<RoleplayTurnResponse> start(RoleplayTurnRequest request) async {
+    final body = request.toJson()
+      ..remove('user_text')
+      ..remove('session_id');
+    final response = await _api.postJson(startPath, body);
+    if (response is! Map<String, dynamic>) {
+      throw const ApiException(message: 'Unexpected roleplay response.');
+    }
+    return RoleplayTurnResponse.fromJson(
+      response,
+      fallbackVoiceId: request.voiceId,
+      fallbackLang: request.nativeLang,
+    );
   }
 
   Future<RoleplayTurnResponse> turn(RoleplayTurnRequest request) async {

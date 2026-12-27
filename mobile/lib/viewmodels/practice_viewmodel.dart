@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../core/app_config.dart';
 import '../models/session_model.dart';
 import '../models/turn_models.dart';
@@ -23,9 +25,14 @@ class PracticeViewModel extends VoiceSessionViewModel {
   String get ttsPath => PracticeService.ttsPath;
 
   @override
+  bool get repliesToSilence => true;
+
+  @override
   Future<TurnResult> sendTurn(String userText) async {
     final response = await _service.turn(
       PracticeTurnRequest(
+        turnId: '${DateTime.now().microsecondsSinceEpoch}-'
+            '${Random().nextInt(1 << 32)}',
         userText: userText,
         expectedPhrase: _expectedPhrase,
         nativeLang: nativeLang,
@@ -37,6 +44,7 @@ class PracticeViewModel extends VoiceSessionViewModel {
     _expectedPhrase = response.targetPhraseEn;
     return TurnResult(
       sessionId: response.sessionId,
+      messageId: response.messageId,
       replyText: response.displayText,
       audioCues: response.audioCues,
     );

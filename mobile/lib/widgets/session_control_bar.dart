@@ -1,7 +1,129 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+
+/// One size for every icon on the Practice and Roleplay screens.
+const double kSessionIconSize = 24;
+
+enum PlayState { play, loading, pause }
+
+/// Play or pause in a circle; a ring in the orb's colours turns while loading.
+class PlayButton extends StatefulWidget {
+  const PlayButton({super.key, required this.state, this.onPressed});
+
+  final PlayState state;
+  final VoidCallback? onPressed;
+
+  @override
+  State<PlayButton> createState() => _PlayButtonState();
+}
+
+class _PlayButtonState extends State<PlayButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(PlayButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.state != PlayState.loading) {
+      _spin.stop();
+    } else if (!_spin.isAnimating) {
+      _spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final loading = widget.state == PlayState.loading;
+    final pause = widget.state == PlayState.pause;
+    final enabled = widget.onPressed != null && !loading;
+    return IconButton(
+      tooltip: loading ? 'Loading reply' : (pause ? 'Pause' : 'Play'),
+      onPressed: enabled ? widget.onPressed : null,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      icon: SizedBox.square(
+        dimension: 40,
+        child: AnimatedBuilder(
+          animation: _spin,
+          builder: (context, child) => CustomPaint(
+            painter: _RingPainter(
+              track: pause ? AppColors.orbCyan : p.borderStrong,
+              turn: loading ? _spin.value : null,
+            ),
+            child: child,
+          ),
+          child: Icon(
+            pause ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            size: kSessionIconSize,
+            color: pause
+                ? AppColors.orbCyan
+                : (enabled ? p.textSecondary : p.textMuted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.track, this.turn});
+
+  final Color track;
+  final double? turn;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1.5);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = track;
+    canvas.drawOval(rect, ring);
+    final t = turn;
+    if (t == null) return;
+    ring
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        colors: [
+          AppColors.orbCyan.withValues(alpha: 0),
+          AppColors.orbCyan,
+          AppColors.orbAmber,
+          AppColors.orbAmber.withValues(alpha: 0),
+        ],
+        transform: GradientRotation(t * 2 * math.pi),
+      ).createShader(rect);
+    canvas.drawArc(rect, 0, 2 * math.pi, false, ring);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.turn != turn || old.track != track;
+}
 
 class VoicePill extends StatelessWidget {
   const VoicePill({super.key, required this.name, required this.onTap});
@@ -23,7 +145,14 @@ class VoicePill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(name, style: TextStyle(color: p.textPrimary, fontSize: 14)),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: p.textPrimary, fontSize: 14),
+                ),
+              ),
               const SizedBox(width: 6),
               Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
             ],
@@ -45,7 +174,14 @@ class SessionControlBar extends StatelessWidget {
     required this.onVoice,
     this.onEnd,
     this.ending = false,
+    this.playState = PlayState.play,
+    this.onPlay,
   });
+
+  final PlayState playState;
+
+  /// Null while there is nothing to play.
+  final VoidCallback? onPlay;
 
   final bool muted;
   final bool ending;
@@ -66,7 +202,7 @@ class SessionControlBar extends StatelessWidget {
         children: [
           if (ending)
             const SizedBox.square(
-              dimension: 44,
+              dimension: 48,
               child: Padding(
                 padding: EdgeInsets.all(12),
                 child: CircularProgressIndicator(strokeWidth: 2),
@@ -82,7 +218,7 @@ class SessionControlBar extends StatelessWidget {
               ),
               icon: const Icon(
                 Icons.call_end_outlined,
-                size: 20,
+                size: kSessionIconSize,
                 color: AppColors.dangerIcon,
               ),
             ),
@@ -91,17 +227,27 @@ class SessionControlBar extends StatelessWidget {
             onPressed: ending ? null : onMic,
             icon: Icon(
               muted ? Icons.mic_off_outlined : Icons.mic_none_rounded,
+              size: kSessionIconSize,
               color: color,
             ),
           ),
-          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Transcript',
             onPressed: onChat,
-            icon: Icon(Icons.chat_outlined, color: color),
+            icon: Icon(
+              Icons.chat_outlined,
+              size: kSessionIconSize,
+              color: color,
+            ),
           ),
-          const Spacer(),
-          VoicePill(name: voiceName, onTap: onVoice),
+          PlayButton(state: playState, onPressed: onPlay),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: VoicePill(name: voiceName, onTap: onVoice),
+            ),
+          ),
         ],
       ),
     );

@@ -53,6 +53,33 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   bool _interrupted = false;
   bool _disposed = false;
 
+  /// The AI message being spoken right now.
+  int? playingId;
+  bool _resumable = false;
+  bool _saidAgain = false;
+  List<AudioCue> _lastCues = const [];
+  ChatMessage? _queued;
+
+  ChatMessage? get _lastReply {
+    for (final m in messages.reversed) {
+      if (!m.fromUser) return m;
+    }
+    return null;
+  }
+
+  bool get canReplay => active && _lastReply != null;
+
+  /// Language sent to speech to text.
+  String get sttLang => 'unknown';
+
+  /// Whether an empty transcript is sent on, so the server can ask again.
+  @protected
+  bool get repliesToSilence => false;
+
+  /// Runs once when a new session starts, before the mic opens.
+  @protected
+  Future<void> openSession() async {}
+
   String get nativeLang => _nativeLang();
   String get targetLang => _targetLang();
 
@@ -82,6 +109,86 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     active = true;
     muted = false;
     _paused = false;
+    _busy = true;
+    try {
+      await openSession();
+    } finally {
+      if (epoch == _epoch) _busy = false;
+    }
+    if (epoch == _epoch) await _afterPlayback();
+  }
+
+  /// The small button: pause while speaking, otherwise play the last reply.
+  Future<void> togglePlay() async {
+    if (orbState == OrbState.speaking) {
+      _interrupted = true;
+      _resumable = true;
+      await _tts.pause();
+      return;
+    }
+    final last = _lastReply;
+    if (last != null) await playReply(last);
+  }
+
+  /// Plays one AI message from its saved audio.
+  Future<void> playReply(ChatMessage message) async {
+    if (!active) return;
+    if (orbState == OrbState.speaking) {
+      if (message.id == playingId) return togglePlay();
+      _queued = message;
+      _interrupted = true;
+      await _tts.stop();
+      return;
+    }
+    if (_busy) return;
+    final epoch = _epoch;
+    final isLast = identical(message, _lastReply);
+    final resume = isLast &&
+        _resumable &&
+        message.id != null &&
+        _tts.loadedMessageId == message.id;
+    _busy = true;
+    _paused = false;
+    _interrupted = false;
+    _resumable = false;
+    error = null;
+    level.value = 0;
+    orbState = OrbState.speaking;
+    playingId = message.id;
+    _notify();
+    try {
+      await _capture.stop();
+      if (epoch != _epoch || _interrupted || _paused) return;
+      if (resume) {
+        await _tts.resume();
+      } else if (message.id != null) {
+        await _tts.playMessage(message.id!, voiceId: voiceId);
+      } else if (isLast) {
+        for (final cue in _lastCues) {
+          if (epoch != _epoch || _interrupted || _paused) break;
+          await _tts.play(cue.withVoice(voiceId), endpoint: ttsPath);
+        }
+      }
+    } on ApiException catch (e) {
+      if (epoch == _epoch) error = e.message;
+    } catch (_) {
+      if (epoch == _epoch) error = 'Could not play this reply.';
+    } finally {
+      if (epoch == _epoch) {
+        _busy = false;
+        await _afterPlayback();
+      }
+    }
+  }
+
+  Future<void> _afterPlayback() async {
+    playingId = null;
+    final next = _queued;
+    _queued = null;
+    if (next != null && !_paused) {
+      orbState = OrbState.idle;
+      return playReply(next);
+    }
     await _listen();
   }
 
@@ -180,6 +287,11 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     userSpeaking = false;
     _busy = false;
     _paused = false;
+    playingId = null;
+    _resumable = false;
+    _saidAgain = false;
+    _lastCues = const [];
+    _queued = null;
     messages.clear();
     sessionId = null;
     error = null;
@@ -207,6 +319,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
         onSpeechStart: () {
           debugPrint('start_speech');
           userSpeaking = true;
+          _resumable = false;
         },
         onLevel: (value) {
           if (epoch == _epoch) level.value = value;
@@ -239,10 +352,15 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     _notify();
     try {
       await _capture.stop();
-      final text =
-          (await _stt.transcribe(wav, languageCode: nativeLang)).trim();
-      if (epoch != _epoch || text.isEmpty) return;
-      messages.add(ChatMessage(fromUser: true, text: text));
+      final text = (await _stt.transcribe(wav, languageCode: sttLang)).trim();
+      if (epoch != _epoch) return;
+      // Ask "say again" once, not after every further noise.
+      if (text.isEmpty && (!repliesToSilence || _saidAgain)) return;
+      _saidAgain = text.isEmpty;
+      _resumable = false;
+      if (text.isNotEmpty) {
+        messages.add(ChatMessage(fromUser: true, text: text));
+      }
       thinking = true;
       _notify();
 
@@ -251,9 +369,13 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       sessionId = result.sessionId ?? sessionId;
       thinking = false;
       if (result.replyText.isNotEmpty) {
-        messages.add(ChatMessage(fromUser: false, text: result.replyText));
+        messages.add(ChatMessage(
+          fromUser: false,
+          text: result.replyText,
+          id: result.messageId,
+        ));
       }
-      await _speak(result.audioCues, epoch);
+      await speakReply(result.messageId, result.audioCues, epoch);
     } on ApiException catch (e) {
       if (epoch == _epoch) error = e.message;
     } catch (_) {
@@ -262,22 +384,37 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       if (epoch == _epoch) {
         _busy = false;
         thinking = false;
-        await _listen();
+        await _afterPlayback();
       }
     }
   }
 
-  Future<void> _speak(List<AudioCue> cues, int epoch) async {
-    if (cues.isEmpty || _paused) return;
+  @protected
+  Future<void> speakReply(int? messageId, List<AudioCue> cues, int epoch) async {
+    _lastCues = cues;
+    if ((cues.isEmpty && messageId == null) || _paused) return;
     _interrupted = false;
     orbState = OrbState.speaking;
+    playingId = messageId;
     _notify();
+    if (messageId != null) {
+      // One saved file holds the whole reply.
+      await _tts.playMessage(messageId, voiceId: voiceId);
+      return;
+    }
     for (final cue in cues) {
       if (epoch != _epoch || _interrupted || _paused) break;
       // The voice chosen on this device is always the one sent to TTS.
       await _tts.play(cue.withVoice(voiceId), endpoint: ttsPath);
     }
   }
+
+  /// Changes whenever the conversation is cleared.
+  @protected
+  int get epoch => _epoch;
+
+  @protected
+  void refresh() => _notify();
 
   void _notify() {
     if (!_disposed) notifyListeners();

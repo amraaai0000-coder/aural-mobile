@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/app_state.dart';
-import '../models/turn_models.dart';
 import '../models/voice_model.dart';
 import '../services/tts_player.dart';
 import '../theme/app_colors.dart';
@@ -53,8 +52,7 @@ Future<void> pickVoice(
       voices: voices,
       selectedId: session.voiceId,
       defaultId: defaultVoiceId,
-      ttsPath: session.ttsPath,
-      previewLang: session.targetLang,
+      previewUrl: services.catalog.previewUrl,
       createPlayer: services.createTtsPlayer,
     ),
   );
@@ -68,16 +66,14 @@ class ChooseVoiceSheet extends StatefulWidget {
     required this.voices,
     required this.selectedId,
     required this.defaultId,
-    required this.ttsPath,
-    required this.previewLang,
+    required this.previewUrl,
     required this.createPlayer,
   });
 
   final List<VoiceModel> voices;
   final String selectedId;
   final String defaultId;
-  final String ttsPath;
-  final String previewLang;
+  final Future<String> Function(String voiceId) previewUrl;
   final TtsPlayer Function() createPlayer;
 
   @override
@@ -97,18 +93,11 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
       _error = null;
     });
     if (stop) return _player.stop();
-    final hindi = widget.previewLang == 'hi-IN';
     try {
-      await _player.play(
-        AudioCue(
-          text: hindi
-              ? 'नमस्ते! आपसे बात करके अच्छा लगेगा।'
-              : 'Hello! It is nice to talk with you.',
-          lang: hindi ? 'hi-IN' : 'en-IN',
-          voiceId: voiceId,
-        ),
-        endpoint: widget.ttsPath,
-      );
+      await _player.stop();
+      final url = await widget.previewUrl(voiceId);
+      if (!mounted || _playing != voiceId) return;
+      await _player.playUrl(url);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -126,10 +115,6 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final names = <String, int>{};
-    for (final v in widget.voices) {
-      names[v.displayName] = (names[v.displayName] ?? 0) + 1;
-    }
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -169,8 +154,6 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                   itemBuilder: (context, i) => _row(
                     widget.voices[i],
                     kVoiceOrbColors[i % kVoiceOrbColors.length],
-                    // Style tells apart voices that share a name.
-                    names[widget.voices[i].displayName]! > 1,
                   ),
                 ),
               ),
@@ -203,7 +186,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
     );
   }
 
-  Widget _row(VoiceModel voice, OrbColors colors, bool showStyle) {
+  Widget _row(VoiceModel voice, OrbColors colors) {
     final p = context.palette;
     final selected = voice.id == _selected;
     return Material(
@@ -221,14 +204,13 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
             children: [
               AuralOrb(size: 34, animate: false, colors: colors),
               const SizedBox(width: 12),
-              Text(voice.displayName, style: TextStyle(color: p.textPrimary)),
-              if (showStyle) ...[
-                const SizedBox(width: 6),
-                Text(
-                  voice.style.replaceAll('_', ' '),
-                  style: TextStyle(color: p.textMuted, fontSize: 12),
+              Flexible(
+                child: Text(
+                  voice.displayName,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: p.textPrimary),
                 ),
-              ],
+              ),
               if (voice.id == widget.defaultId)
                 Container(
                   margin: const EdgeInsets.only(left: 8),
@@ -251,6 +233,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                   _playing == voice.id
                       ? Icons.stop_circle_outlined
                       : Icons.play_circle_outline,
+                  size: 24,
                   color: p.textSecondary,
                 ),
               ),

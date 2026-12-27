@@ -40,9 +40,7 @@ class _RoleplaySessionScreenState extends State<RoleplaySessionScreen>
         unawaited(_vm.start());
         return;
       }
-      final voice = saved.summary.voiceId;
-      if (voice != null) _vm.setVoice(voice);
-      unawaited(_vm.restore(saved.summary.id, saved.messages));
+      unawaited(_vm.resume(saved));
     });
   }
 

@@ -51,6 +51,22 @@ class FakeTts implements TtsPlayer {
       played.add((endpoint, cue.voiceId));
 
   @override
+  Future<void> playMessage(int messageId, {required String voiceId}) async =>
+      played.add(('message:$messageId', voiceId));
+
+  @override
+  Future<void> playUrl(String url) async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
+  int? get loadedMessageId => null;
+
+  @override
   Future<void> stop() async {}
 
   @override

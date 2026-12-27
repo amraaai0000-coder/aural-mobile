@@ -6,6 +6,16 @@ class VoiceCatalogService {
 
   final ApiClient _api;
 
+  /// Address of the stored preview clip for a voice.
+  Future<String> previewUrl(String voiceId) async {
+    final response = await _api.getJson('/api/voices/$voiceId/preview');
+    final url = response is Map<String, dynamic> ? response['url'] : null;
+    if (url is! String || url.isEmpty) {
+      throw const ApiException(message: 'Preview not available.');
+    }
+    return url;
+  }
+
   Future<List<VoiceModel>> fetchVoices() async {
     final response = await _api.getJson('/api/voices');
     final list =

@@ -17,8 +17,11 @@ class VoiceModel {
   final String style;
   final String? defaultRole;
 
-  String get displayName =>
-      name.trim().isNotEmpty ? name.trim() : voiceDisplayNameFromId(id);
+  /// Only the voice's own name: "Sanchita - Interview" -> "Sanchita".
+  String get displayName {
+    final own = name.split(' - ').first.trim();
+    return own.isNotEmpty ? own : voiceDisplayNameFromId(id);
+  }
 
   factory VoiceModel.fromJson(Map<String, dynamic> json) {
     final rawDefaultRole = json['default_role'];

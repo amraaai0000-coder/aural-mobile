@@ -12,10 +12,14 @@ class TranscriptList extends StatelessWidget {
     super.key,
     required this.messages,
     this.pending = false,
+    this.onPlay,
+    this.playingId,
   });
 
   final List<ChatMessage> messages;
   final bool pending;
+  final ValueChanged<ChatMessage>? onPlay;
+  final int? playingId;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +60,10 @@ class TranscriptList extends StatelessWidget {
                 message: message,
                 dimmed: i < latest,
                 textAlign: TextAlign.center,
+                playing: message.id != null && message.id == playingId,
+                onPlay: onPlay == null || message.fromUser || message.id == null
+                    ? null
+                    : () => onPlay!(message),
               ),
             ],
           );
@@ -75,8 +83,12 @@ class TranscriptOverlay extends StatelessWidget {
     required this.onMic,
     required this.onClose,
     required this.onVoice,
+    this.onPlay,
+    this.playingId,
   });
 
+  final ValueChanged<ChatMessage>? onPlay;
+  final int? playingId;
   final List<ChatMessage> messages;
   final bool pending;
   final bool muted;
@@ -93,56 +105,71 @@ class TranscriptOverlay extends StatelessWidget {
       child: Column(
         children: [
           Expanded(
-            child: TranscriptList(messages: messages, pending: pending),
+            child: TranscriptList(
+              messages: messages,
+              pending: pending,
+              onPlay: onPlay,
+              playingId: playingId,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: Stack(
-              alignment: Alignment.center,
+            // A plain row, so the orb can never cover the voice pill.
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: muted ? 'Unmute' : 'Mic',
-                      onPressed: onMic,
-                      icon: Icon(
-                        muted
-                            ? Icons.mic_off_outlined
-                            : Icons.mic_none_rounded,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    VoicePill(name: voiceName, onTap: onVoice),
-                  ],
+                IconButton(
+                  tooltip: muted ? 'Unmute' : 'Mic',
+                  onPressed: onMic,
+                  icon: Icon(
+                    muted ? Icons.mic_off_outlined : Icons.mic_none_rounded,
+                    size: kSessionIconSize,
+                    color: p.textSecondary,
+                  ),
                 ),
-                Semantics(
-                  button: true,
-                  label: 'Close transcript',
-                  child: GestureDetector(
-                    onTap: onClose,
-                    child: SizedBox.square(
-                      dimension: 60,
-                      child: Stack(
-                        children: [
-                          const Center(child: AuralOrb(size: 56)),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: CircleAvatar(
-                              radius: 9,
-                              backgroundColor: p.surfaceElevated,
-                              child: Icon(
-                                Icons.close,
-                                size: 12,
-                                color: p.textPrimary,
+                IconButton(
+                  tooltip: 'Transcript',
+                  onPressed: onClose,
+                  icon: Icon(
+                    Icons.chat_outlined,
+                    size: kSessionIconSize,
+                    color: p.textSecondary,
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Semantics(
+                      button: true,
+                      label: 'Close transcript',
+                      child: GestureDetector(
+                        onTap: onClose,
+                        child: SizedBox.square(
+                          dimension: 60,
+                          child: Stack(
+                            children: [
+                              const Center(child: AuralOrb(size: 56)),
+                              Positioned(
+                                top: 0,
+                                right: 0,
+                                child: CircleAvatar(
+                                  radius: 9,
+                                  backgroundColor: p.surfaceElevated,
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 12,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: VoicePill(name: voiceName, onTap: onVoice),
                 ),
               ],
             ),

@@ -26,6 +26,9 @@ class CatalogRepository {
     return AppConstants.fallbackVoices;
   }
 
+  Future<String> previewUrl(String voiceId) =>
+      _voiceService.previewUrl(voiceId);
+
   Future<List<RoleModel>> roles() async {
     if (_roles != null) return _roles!;
     try {

@@ -55,6 +55,8 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                   onMic: vm.toggleMic,
                   onClose: () => setState(() => _transcript = false),
                   onVoice: widget.onPickVoice,
+                  onPlay: vm.playReply,
+                  playingId: vm.playingId,
                 )
               : _main(context, vm, voice),
         );
@@ -172,6 +174,15 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
           onMic: vm.toggleMic,
           onChat: () => setState(() => _transcript = true),
           onVoice: widget.onPickVoice,
+          playState: switch (vm.orbState) {
+            OrbState.thinking => PlayState.loading,
+            OrbState.speaking => PlayState.pause,
+            _ when vm.thinking => PlayState.loading,
+            _ => PlayState.play,
+          },
+          onPlay: !ending && (vm.orbState == OrbState.speaking || vm.canReplay)
+              ? vm.togglePlay
+              : null,
         ),
       ],
     );

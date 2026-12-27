@@ -98,7 +98,11 @@ class SessionDetail {
     required this.summary,
     required this.messages,
     this.lastTargetPhrase,
+    this.sessionLang,
   });
+
+  /// Roleplay language: null for older sessions, empty while not yet chosen.
+  final String? sessionLang;
 
   final SessionSummary summary;
   final List<ChatMessage> messages;
@@ -125,7 +129,12 @@ class SessionDetail {
               : (narration.isEmpty ? target : '$narration\n$target'),
         );
         if (text.isNotEmpty) {
-          messages.add(ChatMessage(fromUser: fromUser, text: text));
+          final id = message['id'];
+          messages.add(ChatMessage(
+            fromUser: fromUser,
+            text: text,
+            id: !fromUser && id is num ? id.toInt() : null,
+          ));
         }
         // The latest reply holds the phrase the learner should say next.
         if (!fromUser) phrase = _text(message['target_en']);
@@ -137,6 +146,7 @@ class SessionDetail {
       summary: parsed.id.isEmpty && fallback != null ? fallback : parsed,
       messages: messages,
       lastTargetPhrase: phrase,
+      sessionLang: json['session_lang']?.toString(),
     );
   }
 }

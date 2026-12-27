@@ -11,7 +11,13 @@ class TurnText extends StatelessWidget {
     required this.message,
     this.dimmed = false,
     this.textAlign = TextAlign.start,
+    this.onPlay,
+    this.playing = false,
   });
+
+  /// Shows a play button beside an AI message.
+  final VoidCallback? onPlay;
+  final bool playing;
 
   final ChatMessage message;
   final bool dimmed;
@@ -25,7 +31,7 @@ class TurnText extends StatelessWidget {
     final bodyColor = dimmed
         ? (message.fromUser ? p.textSecondary : blue)
         : p.textPrimary;
-    return Text.rich(
+    final text = Text.rich(
       TextSpan(
         children: [
           TextSpan(
@@ -37,6 +43,28 @@ class TurnText extends StatelessWidget {
       ),
       textAlign: textAlign,
       style: const TextStyle(fontSize: 16, height: 1.45),
+    );
+    if (onPlay == null) return text;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconButton(
+          tooltip: playing ? 'Pause' : 'Play',
+          onPressed: onPlay,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 40, height: 32),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: Icon(
+            playing ? Icons.pause_circle_outline : Icons.play_circle_outline,
+            size: 24,
+            color: blue,
+          ),
+        ),
+        Flexible(child: text),
+      ],
     );
   }
 }

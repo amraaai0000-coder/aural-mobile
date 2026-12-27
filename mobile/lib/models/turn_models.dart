@@ -1,5 +1,8 @@
 class ChatMessage {
-  const ChatMessage({required this.fromUser, required this.text});
+  const ChatMessage({required this.fromUser, required this.text, this.id});
+
+  /// Server id of an AI message; its audio is replayed by this id.
+  final int? id;
 
   final bool fromUser;
   final String text;
@@ -65,12 +68,16 @@ class TurnResult {
     required this.sessionId,
     required this.replyText,
     required this.audioCues,
+    this.messageId,
   });
 
   final String? sessionId;
   final String replyText;
   final List<AudioCue> audioCues;
+  final int? messageId;
 }
+
+int? _intOrNull(Object? value) => value is num ? value.toInt() : null;
 
 class PracticeTurnRequest {
   const PracticeTurnRequest({
@@ -80,8 +87,10 @@ class PracticeTurnRequest {
     required this.targetLang,
     required this.voiceId,
     this.sessionId,
+    this.turnId,
   });
 
+  final String? turnId;
   final String userText;
   final String expectedPhrase;
   final String nativeLang;
@@ -96,6 +105,7 @@ class PracticeTurnRequest {
         'target_lang': targetLang,
         'session_id': sessionId,
         'voice_id': voiceId,
+        if (turnId != null) 'turn_id': turnId,
       };
 }
 
@@ -108,8 +118,10 @@ class PracticeTurnResponse {
     required this.targetPhraseEn,
     required this.targetText,
     required this.audioCues,
+    this.messageId,
   });
 
+  final int? messageId;
   final String? sessionId;
   final String verdict;
   final double confidence;
@@ -133,6 +145,7 @@ class PracticeTurnResponse {
     final confidence = json['confidence'];
     final sessionId = json['session_id']?.toString();
     return PracticeTurnResponse(
+      messageId: _intOrNull(json['message_id']),
       sessionId: sessionId == null || sessionId.isEmpty ? null : sessionId,
       verdict: (json['verdict'] ?? '').toString(),
       confidence: confidence is num
@@ -190,8 +203,14 @@ class RoleplayTurnResponse {
     required this.voiceId,
     required this.replyText,
     required this.audioCues,
+    this.messageId,
+    this.sessionLang,
   });
 
+  final int? messageId;
+
+  /// Null until the learner has chosen the language for this session.
+  final String? sessionLang;
   final String? sessionId;
   final String roleId;
   final String voiceId;
@@ -205,6 +224,8 @@ class RoleplayTurnResponse {
   }) {
     final sessionId = json['session_id']?.toString();
     return RoleplayTurnResponse(
+      messageId: _intOrNull(json['message_id']),
+      sessionLang: json['session_lang']?.toString(),
       sessionId: sessionId == null || sessionId.isEmpty ? null : sessionId,
       roleId: (json['role_id'] ?? '').toString(),
       voiceId: (json['voice_id'] ?? fallbackVoiceId).toString(),
