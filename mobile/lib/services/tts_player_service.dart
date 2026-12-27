@@ -81,6 +81,10 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
       if (generation != _generation) return;
       _clip = clip;
     }
+    // Wait for the whole clip: the player then gets a known length, so it
+    // never asks for the source again and the reply plays only once.
+    await clip.complete;
+    if (generation != _generation) return;
     _sourceSet = false;
     await _guard(generation, () async {
       await (_player ??= AudioPlayer())
@@ -194,6 +198,19 @@ class _Clip {
   final StreamController<void> updates = StreamController<void>.broadcast();
   bool done = false;
   bool failed = false;
+
+  /// Completes when the whole response has arrived.
+  Future<void> get complete {
+    if (done) return Future<void>.value();
+    final finish = Completer<void>();
+    late StreamSubscription<void> sub;
+    sub = updates.stream.listen((_) {
+      if (!done) return;
+      sub.cancel();
+      if (!finish.isCompleted) finish.complete();
+    });
+    return finish.future;
+  }
 
   /// Play time of the bytes so far, from the first MP3 frame's bit rate.
   Duration? get length {
