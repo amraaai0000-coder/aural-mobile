@@ -5,11 +5,12 @@ import 'package:provider/provider.dart';
 
 import '../core/app_state.dart';
 import '../models/voice_session_state.dart';
+import '../services/tts_player.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../viewmodels/voice_session_viewmodel.dart';
 import 'aural_orb.dart';
-import 'conversation_text.dart';
+import 'live_turn.dart';
 import 'session_control_bar.dart';
 import 'transcript_overlay.dart';
 
@@ -37,6 +38,8 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuilds when the reply's audio starts or stops; words update inside.
+    final progress = widget.viewModel.speechProgress;
     final vm = widget.viewModel;
     final catalog = context.read<AppServices>().catalog;
     return ListenableBuilder(
@@ -58,7 +61,12 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                   onPlay: vm.playReply,
                   playingId: vm.playingId,
                 )
-              : _main(context, vm, voice),
+              : ValueListenableBuilder<SpeechProgress?>(
+                  key: const ValueKey('orb'),
+                  valueListenable: progress,
+                  builder: (context, heard, _) =>
+                      _main(context, vm, voice, heard),
+                ),
         );
       },
     );
@@ -68,20 +76,22 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
     BuildContext context,
     VoiceSessionViewModel vm,
     String voice,
+    SpeechProgress? heard,
   ) {
     final p = context.palette;
     final ending = vm.orbState == OrbState.ending;
-    final lastUser = vm.messages.lastIndexWhere((m) => m.fromUser);
-    final recent =
-        lastUser < 0 ? vm.messages : vm.messages.sublist(lastUser);
-    final hasText = !ending && (recent.isNotEmpty || vm.thinking);
+    final awaitingVoice = vm.orbState == OrbState.speaking &&
+        vm.reportsProgress &&
+        heard == null;
+    final processing = vm.orbState == OrbState.thinking || awaitingVoice;
+    final hasText = !ending &&
+        (vm.messages.isNotEmpty || vm.partial.isNotEmpty || vm.thinking);
     final notice = vm.micDenied
         ? 'Microphone access is off. Allow it in your phone’s app settings, '
             'then tap the mic again.'
         : vm.error;
 
     return Column(
-      key: const ValueKey('orb'),
       children: [
         Expanded(
           child: LayoutBuilder(
@@ -106,7 +116,11 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                             onTap: vm.tapOrb,
                             child: AuralOrb(
                               size: size,
-                              state: vm.orbState,
+                              // The listening motion needs a human voice.
+                              state: vm.orbState == OrbState.listening &&
+                                      !vm.userSpeaking
+                                  ? OrbState.idle
+                                  : vm.orbState,
                               level: vm.level,
                               label: widget.showStartLabel &&
                                       !vm.active &&
@@ -134,20 +148,10 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                               horizontal: 24,
                               vertical: 8,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final m in recent)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 14),
-                                    child: TurnText(message: m),
-                                  ),
-                                if (vm.thinking)
-                                  const Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: PendingReply(),
-                                  ),
-                              ],
+                            child: LiveTurn(
+                              viewModel: vm,
+                              processing: processing,
+                              heard: heard,
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -174,6 +178,7 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
           onMic: vm.toggleMic,
           onChat: () => setState(() => _transcript = true),
           onVoice: widget.onPickVoice,
+          processing: awaitingVoice,
           playState: switch (vm.orbState) {
             OrbState.thinking => PlayState.loading,
             OrbState.speaking => PlayState.pause,

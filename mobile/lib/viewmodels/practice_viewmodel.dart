@@ -15,6 +15,7 @@ class PracticeViewModel extends VoiceSessionViewModel {
     required super.nativeLang,
     required super.targetLang,
     super.endingDuration,
+    super.liveStt,
   })  : _service = service,
         super(voiceId: AppConfig.defaultPracticeVoiceId);
 

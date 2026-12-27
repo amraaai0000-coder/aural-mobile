@@ -18,7 +18,8 @@ class VadEvent {
   final Uint8List? pcm;
 }
 
-/// Energy based voice activity detector working on 10 ms PCM16 frames.
+/// Speech start/end detector over PCM16 frames. Frames are judged by energy
+/// ([addChunk]) or by a neural speech probability ([addScoredFrame]).
 class VoiceActivityDetector {
   VoiceActivityDetector({
     this.sampleRate = AppConfig.audioSampleRateHz,
@@ -27,9 +28,17 @@ class VoiceActivityDetector {
     this.startMs = 30,
     this.preRollMs = 200,
     this.maxUtteranceMs = 30000,
+    this.frameMs = 10,
+    this.speechThreshold = 0.6,
+    this.silenceThreshold = 0.35,
   });
 
-  static const int frameMs = 10;
+  /// Length of one frame: 10 ms for energy, 32 ms for Silero.
+  final int frameMs;
+
+  /// Probability needed to start speech, and the lower one that keeps it going.
+  final double speechThreshold;
+  final double silenceThreshold;
 
   final int sampleRate;
   final int silenceEndMs;
@@ -55,6 +64,16 @@ class VoiceActivityDetector {
 
   bool get inSpeech => _inSpeech;
 
+  /// The utterance so far, including the pre-roll.
+  Uint8List get speechSoFar => _speech.toBytes();
+
+  /// Takes one whole frame with the model's probability that it is speech.
+  List<VadEvent> addScoredFrame(Uint8List frame, double probability) {
+    final events = <VadEvent>[];
+    _addFrame(frame, events, probability);
+    return events;
+  }
+
   List<VadEvent> addChunk(Uint8List chunk) {
     final events = <VadEvent>[];
     _carry.addAll(chunk);
@@ -69,11 +88,18 @@ class VoiceActivityDetector {
     return events;
   }
 
-  void _addFrame(Uint8List frame, List<VadEvent> events) {
+  void _addFrame(
+    Uint8List frame,
+    List<VadEvent> events, [
+    double? probability,
+  ]) {
     _elapsedMs += frameMs;
     final rms = _rms(frame);
-    level = (rms * 6).clamp(0.0, 1.0);
-    final loud = rms >= math.max(threshold, _noiseFloor * 3);
+    final loud = probability == null
+        ? rms >= math.max(threshold, _noiseFloor * 3)
+        : probability >= (_inSpeech ? silenceThreshold : speechThreshold);
+    // With the model, only a human voice moves the orb.
+    level = probability == null || loud ? (rms * 6).clamp(0.0, 1.0) : 0;
 
     if (!_inSpeech) {
       if (!loud) _noiseFloor = _noiseFloor * 0.95 + rms * 0.05;

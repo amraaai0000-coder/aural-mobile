@@ -38,8 +38,10 @@ class PreferencesService {
     }
     if (themeMode != null) {
       final normalizedTheme = themeMode.trim().toLowerCase();
-      if (normalizedTheme != 'dark' && normalizedTheme != 'light') {
-        throw const ServiceException('Theme mode must be "dark" or "light".');
+      if (!const {'dark', 'light', 'system'}.contains(normalizedTheme)) {
+        throw const ServiceException(
+          'Theme mode must be "dark", "light" or "system".',
+        );
       }
       body['theme_mode'] = normalizedTheme;
     }

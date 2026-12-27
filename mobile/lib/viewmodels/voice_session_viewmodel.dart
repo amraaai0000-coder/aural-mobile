@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/turn_models.dart';
 import '../models/voice_session_state.dart';
+import '../services/live_stt_service.dart';
 import '../services/stt_service.dart';
 import '../services/tts_player.dart';
 import '../services/voice_capture.dart';
@@ -19,6 +20,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     required String Function() targetLang,
     required this.voiceId,
     this.endingDuration = const Duration(milliseconds: 800),
+    this.liveStt,
   })  : _capture = capture,
         _stt = stt,
         _tts = tts,
@@ -31,6 +33,29 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   final String Function() _nativeLang;
   final String Function() _targetLang;
   final Duration endingDuration;
+
+  /// Streaming speech to text; without it the whole clip is uploaded.
+  final LiveSttService? liveStt;
+  LiveSttSession? _live;
+
+  /// Transcript of the utterance being spoken or just finished.
+  String partial = '';
+
+  final ValueNotifier<SpeechProgress?> _noProgress = ValueNotifier(null);
+
+  /// Position of the reply being heard; null until its audio starts.
+  ValueListenable<SpeechProgress?> get speechProgress {
+    final tts = _tts;
+    return tts is SpeechProgressSource
+        ? (tts as SpeechProgressSource).progress
+        : _noProgress;
+  }
+
+  bool get reportsProgress => _tts is SpeechProgressSource;
+
+  /// Characters in the audio of the last reply, which may repeat a phrase.
+  int get spokenLength =>
+      _lastCues.fold(0, (total, cue) => total + cue.text.length);
 
   String voiceId;
   String? sessionId;
@@ -56,7 +81,6 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   /// The AI message being spoken right now.
   int? playingId;
   bool _resumable = false;
-  bool _saidAgain = false;
   List<AudioCue> _lastCues = const [];
   ChatMessage? _queued;
 
@@ -197,6 +221,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     muted = !muted;
     _paused = false;
     if (muted) {
+      _dropLive();
       await _capture.stop();
       level.value = 0;
       if (!_busy) orbState = OrbState.idle;
@@ -223,6 +248,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     muted = true;
     _paused = true;
     level.value = 0;
+    _dropLive();
     if (!_busy) orbState = OrbState.idle;
     _notify();
     await Future.wait([_capture.stop(), _tts.stop()]);
@@ -231,6 +257,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   /// Temporarily closes the mic, for example while previewing voices.
   Future<void> holdCapture() async {
     _held = true;
+    _dropLive();
     await _capture.stop();
     if (!_disposed) level.value = 0;
   }
@@ -243,6 +270,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   Future<void> end() async {
     if (!active || orbState == OrbState.ending) return;
     final epoch = ++_epoch;
+    _dropLive();
     orbState = OrbState.ending;
     thinking = false;
     level.value = 0;
@@ -284,12 +312,11 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     active = false;
     muted = false;
     thinking = false;
-    userSpeaking = false;
+    _dropLive();
     _busy = false;
     _paused = false;
     playingId = null;
     _resumable = false;
-    _saidAgain = false;
     _lastCues = const [];
     _queued = null;
     messages.clear();
@@ -311,6 +338,12 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     final epoch = _epoch;
     orbState = OrbState.listening;
     _notify();
+    final capture = _capture;
+    if (capture is FrameSource) {
+      (capture as FrameSource).onFrame = (pcm) {
+        if (epoch == _epoch) _live?.add(pcm);
+      };
+    }
     try {
       await _capture.start(
         onUtterance: (wav) {
@@ -318,8 +351,20 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
         },
         onSpeechStart: () {
           debugPrint('start_speech');
-          userSpeaking = true;
+          if (epoch != _epoch) return;
           _resumable = false;
+          _dropLive();
+          userSpeaking = true;
+          if (capture is FrameSource) {
+            _live = liveStt?.open(
+              onPartial: (text) {
+                if (epoch != _epoch) return;
+                partial = text;
+                _notify();
+              },
+            );
+          }
+          _notify();
         },
         onLevel: (value) {
           if (epoch == _epoch) level.value = value;
@@ -331,8 +376,16 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     }
   }
 
+  void _dropLive() {
+    _live?.cancel();
+    _live = null;
+    userSpeaking = false;
+    partial = '';
+  }
+
   void _fail(String message) {
     if (_disposed) return;
+    _dropLive();
     error = message;
     muted = true;
     orbState = OrbState.idle;
@@ -345,6 +398,8 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     final epoch = _epoch;
     _busy = true;
     userSpeaking = false;
+    final live = _live;
+    _live = null;
     debugPrint('end_of_speech');
     orbState = OrbState.thinking;
     level.value = 0;
@@ -352,11 +407,16 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     _notify();
     try {
       await _capture.stop();
-      final text = (await _stt.transcribe(wav, languageCode: sttLang)).trim();
+      // Null when there is no socket or it failed: upload the recorded clip.
+      final heard = await live?.finish();
       if (epoch != _epoch) return;
-      // Ask "say again" once, not after every further noise.
-      if (text.isEmpty && (!repliesToSilence || _saidAgain)) return;
-      _saidAgain = text.isEmpty;
+      final text =
+          (heard ?? await _stt.transcribe(wav, languageCode: sttLang)).trim();
+      if (epoch != _epoch) return;
+      if (text.isEmpty) debugPrint('empty_transcript');
+      // The detector only reports a human voice, so practice always answers.
+      if (text.isEmpty && !repliesToSilence) return;
+      partial = '';
       _resumable = false;
       if (text.isNotEmpty) {
         messages.add(ChatMessage(fromUser: true, text: text));
@@ -384,6 +444,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       if (epoch == _epoch) {
         _busy = false;
         thinking = false;
+        partial = '';
         await _afterPlayback();
       }
     }
@@ -424,6 +485,8 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _epoch++;
+    _live?.cancel();
+    _noProgress.dispose();
     unawaited(_capture.dispose());
     unawaited(_tts.dispose());
     level.dispose();

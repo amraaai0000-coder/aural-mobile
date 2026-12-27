@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../core/api_client.dart';
@@ -9,7 +10,7 @@ import '../models/turn_models.dart';
 import 'tts_player.dart';
 
 /// Plays MP3 while the response is still arriving, and can pause and replay it.
-class TtsPlayerService implements TtsPlayer {
+class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   TtsPlayerService(this._api);
 
   final ApiClient _api;
@@ -20,6 +21,33 @@ class TtsPlayerService implements TtsPlayer {
   int? _loadedId;
   bool _sourceSet = false;
   bool _pauseRequested = false;
+
+  StreamSubscription<Duration>? _positions;
+  bool _audible = false;
+
+  @override
+  final ValueNotifier<SpeechProgress?> progress = ValueNotifier(null);
+
+  void _onPosition(Duration position) {
+    final player = _player;
+    final clip = _clip;
+    if (!_audible || player == null || clip == null || !player.playing) return;
+    if (player.processingState != ProcessingState.ready ||
+        position <= Duration.zero) {
+      return;
+    }
+    final length = clip.length;
+    progress.value = SpeechProgress(
+      position,
+      total: clip.done ? length : null,
+      buffered: length,
+    );
+  }
+
+  void _silence() {
+    _audible = false;
+    progress.value = null;
+  }
 
   @override
   int? get loadedMessageId => _loadedId;
@@ -40,6 +68,7 @@ class TtsPlayerService implements TtsPlayer {
   ) async {
     final generation = ++_generation;
     _pauseRequested = false;
+    _silence();
     await _player?.stop();
     var clip = _clip;
     if (id == null || id != _loadedId || clip == null || clip.failed) {
@@ -105,6 +134,8 @@ class TtsPlayerService implements TtsPlayer {
   Future<void> _run(int generation) async {
     final player = _player;
     if (player == null || _pauseRequested) return;
+    _positions ??= player.positionStream.listen(_onPosition);
+    _audible = true;
     await player.play();
     if (generation == _generation &&
         player.processingState == ProcessingState.completed) {
@@ -126,12 +157,17 @@ class TtsPlayerService implements TtsPlayer {
   @override
   Future<void> stop() async {
     _generation++;
+    _silence();
     await _player?.stop();
   }
 
   @override
   Future<void> dispose() async {
     _generation++;
+    _audible = false;
+    await _positions?.cancel();
+    _positions = null;
+    progress.dispose();
     await _player?.dispose();
     _player = null;
   }
@@ -158,6 +194,37 @@ class _Clip {
   final StreamController<void> updates = StreamController<void>.broadcast();
   bool done = false;
   bool failed = false;
+
+  /// Play time of the bytes so far, from the first MP3 frame's bit rate.
+  Duration? get length {
+    final rate = _kbps ??= _readKbps();
+    if (rate == null) return null;
+    return Duration(microseconds: buffer.length * 8000 ~/ rate);
+  }
+
+  int? _kbps;
+
+  int? _readKbps() {
+    const v1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+    const v2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+    var start = 0;
+    // Skip an ID3 tag, which some encoders put first.
+    if (buffer.length > 10 &&
+        buffer[0] == 0x49 &&
+        buffer[1] == 0x44 &&
+        buffer[2] == 0x33) {
+      start = 10 +
+          (buffer[6] << 21 | buffer[7] << 14 | buffer[8] << 7 | buffer[9]);
+    }
+    for (var i = start; i + 2 < buffer.length; i++) {
+      // Layer III frame sync.
+      if (buffer[i] != 0xFF || (buffer[i + 1] & 0xE6) != 0xE2) continue;
+      final index = buffer[i + 2] >> 4;
+      if (index == 0 || index == 15) continue;
+      return (buffer[i + 1] & 0x18) == 0x18 ? v1[index] : v2[index];
+    }
+    return null;
+  }
 
   void _finish() {
     done = true;

@@ -92,8 +92,9 @@ class UserModel {
   }
 
   static String _readThemeMode(Object? value) {
-    if (value is String && value.trim().toLowerCase() == 'light') {
-      return 'light';
+    if (value is String) {
+      final mode = value.trim().toLowerCase();
+      if (mode == 'light' || mode == 'system') return mode;
     }
     return 'dark';
   }

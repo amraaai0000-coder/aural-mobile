@@ -9,7 +9,6 @@ import '../viewmodels/progress_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../views/onboarding/language_selection_screen.dart';
 import '../views/settings/account_settings_screen.dart';
-import 'aural_wordmark.dart';
 import 'profile_avatar.dart';
 
 class AppTopBar extends StatelessWidget {
@@ -42,18 +41,13 @@ class AppTopBar extends StatelessWidget {
       border: Border.all(color: p.border),
     );
 
-    return Container(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.border)),
-      ),
       child: Row(
         children: [
-          const AuralWordmark(),
-          const SizedBox(width: 8),
           Expanded(
             child: Align(
-              alignment: Alignment.centerRight,
+              alignment: Alignment.centerLeft,
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => _open(
@@ -67,7 +61,7 @@ class AppTopBar extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      '🇮🇳 ${settings.languageNameFor(native)} → '
+                      '${settings.languageNameFor(native)} → '
                       '${settings.languageNameFor(target)}',
                       style: TextStyle(color: p.textPrimary, fontSize: 13),
                     ),

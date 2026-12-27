@@ -13,7 +13,11 @@ class TurnText extends StatelessWidget {
     this.textAlign = TextAlign.start,
     this.onPlay,
     this.playing = false,
+    this.spoken,
   });
+
+  /// Characters heard so far; later words stay dim. Null shows all bright.
+  final int? spoken;
 
   /// Shows a play button beside an AI message.
   final VoidCallback? onPlay;
@@ -38,7 +42,18 @@ class TurnText extends StatelessWidget {
             text: message.fromUser ? 'You: ' : 'Aural: ',
             style: TextStyle(color: labelColor),
           ),
-          TextSpan(text: message.text, style: TextStyle(color: bodyColor)),
+          if (spoken == null)
+            TextSpan(text: message.text, style: TextStyle(color: bodyColor))
+          else
+            for (final word in RegExp(r'\s+|\S+').allMatches(message.text))
+              TextSpan(
+                text: word[0],
+                style: TextStyle(
+                  color: word.start < spoken!
+                      ? bodyColor
+                      : bodyColor.withValues(alpha: 0.55),
+                ),
+              ),
         ],
       ),
       textAlign: textAlign,

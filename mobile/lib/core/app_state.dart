@@ -1,6 +1,7 @@
 import '../repositories/catalog_repository.dart';
 import '../services/audio_recorder_service.dart';
 import '../services/history_service.dart';
+import '../services/live_stt_service.dart';
 import '../services/practice_service.dart';
 import '../services/progress_service.dart';
 import '../services/roleplay_service.dart';
@@ -13,6 +14,8 @@ import '../viewmodels/roleplay_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../models/role_model.dart';
 import 'api_client.dart';
+import 'app_config.dart';
+import 'secure_storage.dart';
 import 'constants.dart';
 
 /// App wide services, created once.
@@ -29,6 +32,11 @@ class AppServices {
   late final CatalogRepository catalog =
       CatalogRepository(VoiceCatalogService(api), roleplay);
 
+  late final LiveSttService liveStt = WebSocketSttService(
+    baseUrl: AppConfig.wsBaseUrl,
+    token: SecureStorage().readAccessToken,
+  );
+
   TtsPlayer createTtsPlayer() => TtsPlayerService(api);
 
   String _native(SettingsViewModel s) => s.nativeLang.isEmpty
@@ -44,6 +52,7 @@ class AppServices {
         service: practice,
         capture: AudioRecorderService(),
         stt: stt,
+        liveStt: liveStt,
         tts: createTtsPlayer(),
         nativeLang: () => _native(settings),
         targetLang: () => _target(settings),
@@ -58,6 +67,7 @@ class AppServices {
         service: roleplay,
         capture: AudioRecorderService(),
         stt: stt,
+        liveStt: liveStt,
         tts: createTtsPlayer(),
         nativeLang: () => _native(settings),
         targetLang: () => _target(settings),

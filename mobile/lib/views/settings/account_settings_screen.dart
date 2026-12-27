@@ -153,13 +153,22 @@ class AccountSettingsScreen extends StatelessWidget {
                         horizontal: 14,
                         vertical: 12,
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(Icons.palette_outlined, color: p.textSecondary),
-                          const SizedBox(width: 12),
-                          const Expanded(child: Text('Theme')),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.palette_outlined,
+                                color: p.textSecondary,
+                              ),
+                              const SizedBox(width: 12),
+                              const Text('Appearance'),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
                           _ThemeToggle(
-                            dark: settings.isDarkMode,
+                            selected: settings.themeMode,
                             enabled: !settings.isSavingTheme,
                             onChanged: (mode) => _setTheme(context, mode),
                           ),
@@ -197,6 +206,34 @@ class AccountSettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset(
+                      'assets/images/aural_logo.png',
+                      width: 46,
+                      height: 46,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Aural by Kirok Ai',
+                          style: TextStyle(color: p.textPrimary, fontSize: 14),
+                        ),
+                        Text(
+                          'v.2.1.0',
+                          style: TextStyle(color: p.textMuted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
               FilledButton.icon(
                 onPressed: auth.logout,
                 style: FilledButton.styleFrom(
@@ -220,47 +257,64 @@ class AccountSettingsScreen extends StatelessWidget {
 
 class _ThemeToggle extends StatelessWidget {
   const _ThemeToggle({
-    required this.dark,
+    required this.selected,
     required this.enabled,
     required this.onChanged,
   });
 
-  final bool dark;
+  final ThemeMode selected;
   final bool enabled;
   final ValueChanged<ThemeMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget option(String label, ThemeMode mode, bool selected) => Semantics(
+    Widget option(String label, ThemeMode mode, [String? note]) {
+      final on = mode == selected;
+      return Expanded(
+        child: Semantics(
           button: true,
-          selected: selected,
+          selected: on,
           child: GestureDetector(
             onTap: enabled ? () => onChanged(mode) : null,
             child: Container(
+              height: 44,
               padding: const EdgeInsets.all(1.3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: selected ? AppColors.accentGradient : null,
+                borderRadius: BorderRadius.circular(22),
+                gradient: on ? AppColors.accentGradient : null,
               ),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  color: selected ? p.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(22),
+                  color: on ? p.surface : Colors.transparent,
                 ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: selected ? p.textPrimary : p.textMuted,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: on ? p.textPrimary : p.textMuted,
+                        ),
+                      ),
+                      if (note != null)
+                        Text(
+                          note,
+                          style: TextStyle(fontSize: 9, color: p.textMuted),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        );
+        ),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.all(2),
@@ -270,8 +324,9 @@ class _ThemeToggle extends StatelessWidget {
       ),
       child: Row(
         children: [
-          option('Dark', ThemeMode.dark, dark),
-          option('Light', ThemeMode.light, !dark),
+          option('Dark', ThemeMode.dark, 'Recommended'),
+          option('Light', ThemeMode.light),
+          option('System', ThemeMode.system),
         ],
       ),
     );

@@ -120,7 +120,7 @@ class SettingsViewModel extends ChangeNotifier {
     _errorMessage = null;
     _notify();
 
-    final wireValue = mode == ThemeMode.light ? 'light' : 'dark';
+    final wireValue = mode.name;
     try {
       final updatedUser = await _preferencesService.updatePreferences(
         themeMode: wireValue,
@@ -203,10 +203,11 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   static ThemeMode _parseThemeMode(String? raw) {
-    if (raw != null && raw.trim().toLowerCase() == 'light') {
-      return ThemeMode.light;
-    }
-    return ThemeMode.dark;
+    return switch (raw?.trim().toLowerCase()) {
+      'light' => ThemeMode.light,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.dark,
+    };
   }
 
   void _notify() {

@@ -10,9 +10,17 @@ const double kSessionIconSize = 24;
 
 enum PlayState { play, loading, pause }
 
-/// Play or pause in a circle; a ring in the orb's colours turns while loading.
+/// Play or pause in a circle; a cyan ring turns while loading.
 class PlayButton extends StatefulWidget {
-  const PlayButton({super.key, required this.state, this.onPressed});
+  const PlayButton({
+    super.key,
+    required this.state,
+    this.onPressed,
+    this.processing = false,
+  });
+
+  /// Turns the ring while the reply is prepared, whatever the button shows.
+  final bool processing;
 
   final PlayState state;
   final VoidCallback? onPressed;
@@ -41,7 +49,7 @@ class _PlayButtonState extends State<PlayButton>
   }
 
   void _sync() {
-    if (widget.state != PlayState.loading) {
+    if (widget.state != PlayState.loading && !widget.processing) {
       _spin.stop();
     } else if (!_spin.isAnimating) {
       _spin.repeat();
@@ -72,7 +80,7 @@ class _PlayButtonState extends State<PlayButton>
           builder: (context, child) => CustomPaint(
             painter: _RingPainter(
               track: pause ? AppColors.orbCyan : p.borderStrong,
-              turn: loading ? _spin.value : null,
+              turn: loading || widget.processing ? _spin.value : null,
             ),
             child: child,
           ),
@@ -112,8 +120,8 @@ class _RingPainter extends CustomPainter {
         colors: [
           AppColors.orbCyan.withValues(alpha: 0),
           AppColors.orbCyan,
-          AppColors.orbAmber,
-          AppColors.orbAmber.withValues(alpha: 0),
+          AppColors.orbCyan,
+          AppColors.orbCyan.withValues(alpha: 0),
         ],
         transform: GradientRotation(t * 2 * math.pi),
       ).createShader(rect);
@@ -176,8 +184,10 @@ class SessionControlBar extends StatelessWidget {
     this.ending = false,
     this.playState = PlayState.play,
     this.onPlay,
+    this.processing = false,
   });
 
+  final bool processing;
   final PlayState playState;
 
   /// Null while there is nothing to play.
@@ -240,7 +250,11 @@ class SessionControlBar extends StatelessWidget {
               color: color,
             ),
           ),
-          PlayButton(state: playState, onPressed: onPlay),
+          PlayButton(
+            state: playState,
+            onPressed: onPlay,
+            processing: processing,
+          ),
           const SizedBox(width: 4),
           Expanded(
             child: Align(
