@@ -55,7 +55,7 @@ class _Tabs extends StatefulWidget {
 
 class _TabsState extends State<_Tabs> {
   static const _history = 0, _practice = 1, _progress = 3;
-  int _index = _practice;
+  int _index = _history;
 
   void _select(int index) {
     if (_index == _practice && index != _practice) {
