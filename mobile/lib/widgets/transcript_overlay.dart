@@ -14,7 +14,11 @@ class TranscriptList extends StatelessWidget {
     this.pending = false,
     this.onPlay,
     this.playingId,
+    this.spokenOf,
   });
+
+  /// Characters of a message to show while it plays; null shows all.
+  final int? Function(ChatMessage)? spokenOf;
 
   final List<ChatMessage> messages;
   final bool pending;
@@ -58,6 +62,7 @@ class TranscriptList extends StatelessWidget {
                 const SizedBox(height: 14),
               TurnText(
                 message: message,
+                spoken: spokenOf?.call(message),
                 dimmed: i < latest,
                 textAlign: TextAlign.center,
                 playing: message.id != null && message.id == playingId,
@@ -85,8 +90,10 @@ class TranscriptOverlay extends StatelessWidget {
     required this.onVoice,
     this.onPlay,
     this.playingId,
+    this.spokenOf,
   });
 
+  final int? Function(ChatMessage)? spokenOf;
   final ValueChanged<ChatMessage>? onPlay;
   final int? playingId;
   final List<ChatMessage> messages;
@@ -110,6 +117,7 @@ class TranscriptOverlay extends StatelessWidget {
               pending: pending,
               onPlay: onPlay,
               playingId: playingId,
+              spokenOf: spokenOf,
             ),
           ),
           Padding(

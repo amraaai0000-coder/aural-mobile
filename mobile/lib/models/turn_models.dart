@@ -1,5 +1,13 @@
 class ChatMessage {
-  const ChatMessage({required this.fromUser, required this.text, this.id});
+  const ChatMessage({
+    required this.fromUser,
+    required this.text,
+    this.id,
+    this.extra = '',
+  });
+
+  /// Shown under the text but never spoken, such as the practice example.
+  final String extra;
 
   /// Server id of an AI message; its audio is replayed by this id.
   final int? id;
@@ -69,8 +77,10 @@ class TurnResult {
     required this.replyText,
     required this.audioCues,
     this.messageId,
+    this.replyExtra = '',
   });
 
+  final String replyExtra;
   final String? sessionId;
   final String replyText;
   final List<AudioCue> audioCues;
@@ -119,7 +129,19 @@ class PracticeTurnResponse {
     required this.targetText,
     required this.audioCues,
     this.messageId,
+    this.corrected = '',
+    this.meaningNative = '',
+    this.explanation = '',
+    this.example = const {},
   });
+
+  /// The correct target-language sentence; empty when answering a question.
+  final String corrected;
+  final String meaningNative;
+  final String explanation;
+
+  /// 'present', 'past' and 'future' sentences; missing ones are left out.
+  final Map<String, String> example;
 
   final int? messageId;
   final String? sessionId;
@@ -130,7 +152,21 @@ class PracticeTurnResponse {
   final String targetText;
   final List<AudioCue> audioCues;
 
+  /// The example sentences, one per line.
+  String get exampleText => [
+        for (final (key, label) in const [
+          ('present', 'Present'),
+          ('past', 'Past'),
+          ('future', 'Future'),
+        ])
+          if ((example[key] ?? '').isNotEmpty) '$label: ${example[key]}',
+      ].join('\n');
+
+  /// Sentence first, then the explanation: the order they are spoken in.
   String get displayText {
+    if (explanation.isNotEmpty) {
+      return [corrected, explanation].where((s) => s.isNotEmpty).join('\n');
+    }
     if (narration.isEmpty) return targetText;
     final phrase = targetText.isNotEmpty ? targetText : targetPhraseEn;
     if (phrase.isEmpty || narration.contains(phrase)) return narration;
@@ -144,16 +180,26 @@ class PracticeTurnResponse {
   }) {
     final confidence = json['confidence'];
     final sessionId = json['session_id']?.toString();
+    String clean(Object? value) => stripSoundTags((value ?? '').toString());
+    final example = json['example'];
     return PracticeTurnResponse(
       messageId: _intOrNull(json['message_id']),
+      corrected: clean(json['corrected']),
+      meaningNative: clean(json['meaning_native']),
+      explanation: clean(json['explanation']),
+      example: {
+        if (example is Map)
+          for (final entry in example.entries)
+            entry.key.toString(): clean(entry.value),
+      },
       sessionId: sessionId == null || sessionId.isEmpty ? null : sessionId,
       verdict: (json['verdict'] ?? '').toString(),
       confidence: confidence is num
           ? confidence.toDouble()
           : double.tryParse('$confidence') ?? 0,
-      narration: (json['narration'] ?? '').toString().trim(),
+      narration: clean(json['narration']),
       targetPhraseEn: (json['target_phrase_en'] ?? '').toString().trim(),
-      targetText: (json['target_text'] ?? '').toString().trim(),
+      targetText: clean(json['target_text']),
       audioCues: AudioCue.listFrom(
         json['audio_cues'],
         fallbackVoiceId: fallbackVoiceId,
@@ -190,12 +236,9 @@ class RoleplayTurnRequest {
       };
 }
 
-/// Removes emotion/sound tags such as [laughs] from on-screen text.
+/// Removes every [LAUGH] or <happy> style tag from on-screen text.
 String stripSoundTags(String text) => text
-    .replaceAll(
-      RegExp(r'\[[a-z_ ]{2,24}\]|<\/?[a-z_ ]{2,24}\/?>', caseSensitive: false),
-      '',
-    )
+    .replaceAll(RegExp(r'\[[^\[\]\n]*\]|<[^<>\n]*>'), '')
     .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
     .trim();
 
@@ -232,7 +275,7 @@ class RoleplayTurnResponse {
       sessionId: sessionId == null || sessionId.isEmpty ? null : sessionId,
       roleId: (json['role_id'] ?? '').toString(),
       voiceId: (json['voice_id'] ?? fallbackVoiceId).toString(),
-      replyText: (json['reply_text'] ?? '').toString().trim(),
+      replyText: stripSoundTags((json['reply_text'] ?? '').toString()),
       audioCues: AudioCue.listFrom(
         json['audio_cues'],
         fallbackVoiceId: fallbackVoiceId,

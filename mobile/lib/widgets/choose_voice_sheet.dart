@@ -188,7 +188,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                       children: [
                         Flexible(
                           child: Text(
-                            voice.listName,
+                            voice.displayName,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: p.textPrimary),
                           ),
@@ -224,7 +224,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                 ),
               ),
               IconButton(
-                tooltip: 'Preview ${voice.listName}',
+                tooltip: 'Preview ${voice.displayName}',
                 onPressed: () => _preview(voice.id),
                 icon: Icon(
                   _playing == voice.id

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/turn_models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../viewmodels/settings_viewmodel.dart';
 
 /// One plain "You:" or "Aural:" line, never a bubble.
 class TurnText extends StatelessWidget {
@@ -16,7 +18,7 @@ class TurnText extends StatelessWidget {
     this.spoken,
   });
 
-  /// Characters heard so far; later words stay dim. Null shows all bright.
+  /// Characters heard so far; later words are not shown. Null shows all.
   final int? spoken;
 
   /// Shows a play button beside an AI message.
@@ -35,6 +37,9 @@ class TurnText extends StatelessWidget {
     final bodyColor = dimmed
         ? (message.fromUser ? p.textSecondary : blue)
         : p.textPrimary;
+    final font = context.select<SettingsViewModel, String?>(
+      (settings) => settings.chatFontFamily,
+    );
     final text = Text.rich(
       TextSpan(
         children: [
@@ -46,18 +51,17 @@ class TurnText extends StatelessWidget {
             TextSpan(text: message.text, style: TextStyle(color: bodyColor))
           else
             for (final word in RegExp(r'\s+|\S+').allMatches(message.text))
-              TextSpan(
-                text: word[0],
-                style: TextStyle(
-                  color: word.start < spoken!
-                      ? bodyColor
-                      : bodyColor.withValues(alpha: 0.55),
-                ),
-              ),
+              if (word.start < spoken!)
+                TextSpan(text: word[0], style: TextStyle(color: bodyColor)),
+          if (spoken == null && message.extra.isNotEmpty)
+            TextSpan(
+              text: '\n\n${message.extra}',
+              style: TextStyle(color: p.textSecondary),
+            ),
         ],
       ),
       textAlign: textAlign,
-      style: const TextStyle(fontSize: 16, height: 1.45),
+      style: TextStyle(fontSize: 16, height: 1.45, fontFamily: font),
     );
     if (onPlay == null) return text;
     return Row(
@@ -111,9 +115,15 @@ class _PendingReplyState extends State<PendingReply>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           'Aural: ',
-          style: TextStyle(color: AppColors.auralBlue, fontSize: 16),
+          style: TextStyle(
+            color: AppColors.auralBlue,
+            fontSize: 16,
+            fontFamily: context.select<SettingsViewModel, String?>(
+              (settings) => settings.chatFontFamily,
+            ),
+          ),
         ),
         AnimatedBuilder(
           animation: _controller,

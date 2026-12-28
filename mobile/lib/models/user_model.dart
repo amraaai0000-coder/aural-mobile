@@ -8,6 +8,7 @@ class UserModel {
     this.nativeLang,
     this.targetLang,
     this.themeMode = 'dark',
+    this.fontStyle = 'noto_serif',
     this.createdAt,
   });
 
@@ -19,6 +20,7 @@ class UserModel {
   final String? nativeLang;
   final String? targetLang;
   final String themeMode;
+  final String fontStyle;
   final DateTime? createdAt;
 
   bool get hasSelectedLanguages => nativeLang != null && targetLang != null;
@@ -41,6 +43,7 @@ class UserModel {
       nativeLang: _readOptionalString(json['native_lang']),
       targetLang: _readOptionalString(json['target_lang']),
       themeMode: _readThemeMode(json['theme_mode']),
+      fontStyle: json['font_style'] == 'system' ? 'system' : 'noto_serif',
       createdAt: createdRaw is String ? DateTime.tryParse(createdRaw) : null,
     );
   }
@@ -55,6 +58,7 @@ class UserModel {
       'native_lang': nativeLang,
       'target_lang': targetLang,
       'theme_mode': themeMode,
+      'font_style': fontStyle,
       'created_at': createdAt?.toIso8601String(),
     };
   }
@@ -68,6 +72,7 @@ class UserModel {
     String? nativeLang,
     String? targetLang,
     String? themeMode,
+    String? fontStyle,
     DateTime? createdAt,
   }) {
     return UserModel(
@@ -79,6 +84,7 @@ class UserModel {
       nativeLang: nativeLang ?? this.nativeLang,
       targetLang: targetLang ?? this.targetLang,
       themeMode: themeMode ?? this.themeMode,
+      fontStyle: fontStyle ?? this.fontStyle,
       createdAt: createdAt ?? this.createdAt,
     );
   }

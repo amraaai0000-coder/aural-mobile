@@ -114,7 +114,7 @@ void main() {
       ],
     });
     expect(detail.summary.id, 's1');
-    expect(detail.messages.map((m) => m.text), ['a', 'Say this:\nHello', 'Hi']);
+    expect(detail.messages.map((m) => m.text), ['a', 'Hello\nSay this:', 'Hi']);
     expect(detail.messages.map((m) => m.fromUser), [true, false, false]);
     expect(detail.lastTargetPhrase, '');
   });

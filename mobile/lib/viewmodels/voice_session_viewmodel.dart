@@ -433,6 +433,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
           fromUser: false,
           text: result.replyText,
           id: result.messageId,
+          extra: result.replyExtra,
         ));
       }
       await speakReply(result.messageId, result.audioCues, epoch);

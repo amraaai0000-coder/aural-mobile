@@ -9,8 +9,29 @@ import '../services/tts_player.dart';
 import '../viewmodels/voice_session_viewmodel.dart';
 import 'conversation_text.dart';
 
+/// Characters of [message] to show while its audio plays, or null to show all.
+/// There are no word timestamps, so this follows the audio position.
+int? revealedChars(
+  VoiceSessionViewModel vm,
+  ChatMessage message,
+  SpeechProgress? heard,
+) {
+  if (message.fromUser ||
+      vm.orbState != OrbState.speaking ||
+      !vm.reportsProgress) {
+    return null;
+  }
+  final speaking = vm.playingId != null
+      ? message.id == vm.playingId
+      : identical(message, vm.messages.lastWhere((m) => !m.fromUser));
+  if (!speaking) return null;
+  if (heard == null) return 0;
+  final total = math.max(vm.spokenLength, message.text.length);
+  return (heard.fraction(total) * message.text.length).ceil();
+}
+
 /// The one line under the orb: the learner's words until Aural is heard, then
-/// Aural's reply, brightening as it is spoken.
+/// Aural's reply, word by word as it is spoken.
 class LiveTurn extends StatefulWidget {
   const LiveTurn({
     super.key,
@@ -30,8 +51,15 @@ class LiveTurn extends StatefulWidget {
 }
 
 class _LiveTurnState extends State<LiveTurn> {
-  int _spoken = 0;
-  int? _spokenFor;
+  /// Scrolls so that the newest spoken words stay in view.
+  void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 150),
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -56,9 +84,11 @@ class _LiveTurnState extends State<LiveTurn> {
         child: TurnText(message: message),
       );
     } else if (last != null) {
+      final spoken = revealedChars(vm, last, widget.heard);
+      if (spoken != null) _follow();
       line = KeyedSubtree(
         key: ValueKey('aural-${vm.messages.length}'),
-        child: TurnText(message: last, spoken: _progressIn(last)),
+        child: TurnText(message: last, spoken: spoken),
       );
     } else {
       line = const SizedBox.shrink(key: ValueKey('none'));
@@ -103,22 +133,6 @@ class _LiveTurnState extends State<LiveTurn> {
           ),
       ],
     );
-  }
-
-  /// Characters of [reply] heard so far, or null to show it all bright.
-  int? _progressIn(ChatMessage reply) {
-    final vm = widget.viewModel;
-    final heard = widget.heard;
-    if (reply.fromUser || vm.orbState != OrbState.speaking || heard == null) {
-      return null;
-    }
-    if (_spokenFor != vm.messages.length) {
-      _spokenFor = vm.messages.length;
-      _spoken = 0;
-    }
-    final total = math.max(vm.spokenLength, reply.text.length);
-    // Never goes backwards when the real clip length becomes known.
-    return _spoken = math.max(_spoken, (heard.fraction(total) * total).ceil());
   }
 }
 

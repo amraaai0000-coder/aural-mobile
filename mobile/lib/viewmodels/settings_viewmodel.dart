@@ -17,6 +17,7 @@ class SettingsViewModel extends ChangeNotifier {
         _languageService = languageService,
         _onUserUpdated = onUserUpdated,
         _themeMode = _parseThemeMode(initialUser?.themeMode),
+        _fontStyle = initialUser?.fontStyle ?? 'noto_serif',
         _nativeLang = initialUser?.nativeLang ?? '',
         _targetLang = initialUser?.targetLang ?? '';
 
@@ -25,6 +26,8 @@ class SettingsViewModel extends ChangeNotifier {
   final ValueChanged<UserModel>? _onUserUpdated;
 
   ThemeMode _themeMode;
+  String _fontStyle;
+  bool _isSavingFont = false;
   String _nativeLang;
   String _targetLang;
   List<LanguageModel> _languages = const [];
@@ -38,6 +41,11 @@ class SettingsViewModel extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
+  String get fontStyle => _fontStyle;
+
+  /// Font of the chat text; null is the device's own font.
+  String? get chatFontFamily => _fontStyle == 'system' ? null : 'NotoSerif';
+
   String get nativeLang => _nativeLang;
   String get targetLang => _targetLang;
   List<LanguageModel> get languages => _languages;
@@ -70,14 +78,17 @@ class SettingsViewModel extends ChangeNotifier {
 
   void syncFromUser(UserModel? user) {
     final nextTheme = _parseThemeMode(user?.themeMode);
+    final nextFont = user?.fontStyle ?? 'noto_serif';
     final nextNative = user?.nativeLang ?? '';
     final nextTarget = user?.targetLang ?? '';
     if (_themeMode == nextTheme &&
+        _fontStyle == nextFont &&
         _nativeLang == nextNative &&
         _targetLang == nextTarget) {
       return;
     }
     _themeMode = nextTheme;
+    _fontStyle = nextFont;
     _nativeLang = nextNative;
     _targetLang = nextTarget;
     _errorMessage = null;
@@ -140,6 +151,35 @@ class SettingsViewModel extends ChangeNotifier {
     }
   }
 
+  Future<bool> setFontStyle(String style) async {
+    if (_isSavingFont) {
+      return false;
+    }
+    if (_fontStyle == style) {
+      return true;
+    }
+    _isSavingFont = true;
+    _errorMessage = null;
+
+    try {
+      final updatedUser = await _preferencesService.updatePreferences(
+        fontStyle: style,
+      );
+      _applyUser(updatedUser);
+      _onUserUpdated?.call(updatedUser);
+      return true;
+    } on ServiceException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Could not update the font right now.';
+      return false;
+    } finally {
+      _isSavingFont = false;
+      _notify();
+    }
+  }
+
   Future<bool> setLanguagePair({
     required String nativeLang,
     required String targetLang,
@@ -197,6 +237,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   void _applyUser(UserModel user) {
     _themeMode = _parseThemeMode(user.themeMode);
+    _fontStyle = user.fontStyle;
     _nativeLang = user.nativeLang ?? '';
     _targetLang = user.targetLang ?? '';
     _errorMessage = null;

@@ -28,6 +28,7 @@ class PreferencesService {
     String? nativeLang,
     String? targetLang,
     String? themeMode,
+    String? fontStyle,
   }) async {
     final body = <String, dynamic>{};
     if (nativeLang != null) {
@@ -44,6 +45,9 @@ class PreferencesService {
         );
       }
       body['theme_mode'] = normalizedTheme;
+    }
+    if (fontStyle != null) {
+      body['font_style'] = fontStyle;
     }
     if (body.isEmpty) {
       throw const ServiceException('No preferences provided to update.');

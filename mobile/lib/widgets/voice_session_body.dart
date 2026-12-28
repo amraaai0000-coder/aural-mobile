@@ -48,25 +48,24 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
         final voice = catalog.voiceName(vm.voiceId);
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: _transcript
-              ? TranscriptOverlay(
-                  key: const ValueKey('transcript'),
-                  messages: vm.messages,
-                  pending: vm.thinking,
-                  muted: vm.muted,
-                  voiceName: voice,
-                  onMic: vm.toggleMic,
-                  onClose: () => setState(() => _transcript = false),
-                  onVoice: widget.onPickVoice,
-                  onPlay: vm.playReply,
-                  playingId: vm.playingId,
-                )
-              : ValueListenableBuilder<SpeechProgress?>(
-                  key: const ValueKey('orb'),
-                  valueListenable: progress,
-                  builder: (context, heard, _) =>
-                      _main(context, vm, voice, heard),
-                ),
+          child: ValueListenableBuilder<SpeechProgress?>(
+            key: ValueKey(_transcript ? 'transcript' : 'orb'),
+            valueListenable: progress,
+            builder: (context, heard, _) => _transcript
+                ? TranscriptOverlay(
+                    messages: vm.messages,
+                    pending: vm.thinking,
+                    muted: vm.muted,
+                    voiceName: voice,
+                    onMic: vm.toggleMic,
+                    onClose: () => setState(() => _transcript = false),
+                    onVoice: widget.onPickVoice,
+                    onPlay: vm.playReply,
+                    playingId: vm.playingId,
+                    spokenOf: (m) => revealedChars(vm, m, heard),
+                  )
+                : _main(context, vm, voice, heard),
+          ),
         );
       },
     );

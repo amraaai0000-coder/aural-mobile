@@ -38,6 +38,39 @@ class AccountSettingsScreen extends StatelessWidget {
     }
   }
 
+  static const Map<String, String> _fontNames = {
+    'noto_serif': 'Noto Serif',
+    'system': 'Default System',
+  };
+
+  Future<void> _pickFont(BuildContext context) async {
+    final settings = context.read<SettingsViewModel>();
+    final style = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in _fontNames.entries)
+              ListTile(
+                title: Text(entry.value),
+                selected: entry.key == settings.fontStyle,
+                trailing: entry.key == settings.fontStyle
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.of(sheet).pop(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (style == null) return;
+    final ok = await settings.setFontStyle(style);
+    if (!ok && context.mounted && settings.errorMessage != null) {
+      _message(context, settings.errorMessage!);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -181,6 +214,27 @@ class AccountSettingsScreen extends StatelessWidget {
                         horizontal: 14,
                         vertical: 18,
                       ),
+                      onTap: () => _pickFont(context),
+                      child: Row(
+                        children: [
+                          Icon(Icons.font_download_outlined,
+                              color: p.textSecondary),
+                          const SizedBox(width: 12),
+                          const Expanded(child: Text('Font Style')),
+                          Text(
+                            _fontNames[settings.fontStyle] ?? '',
+                            style: TextStyle(color: p.textSecondary),
+                          ),
+                          Icon(Icons.chevron_right, color: p.textSecondary),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 18,
+                      ),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const LanguageSelectionScreen(
@@ -278,16 +332,20 @@ class _ThemeToggle extends StatelessWidget {
           child: GestureDetector(
             onTap: enabled ? () => onChanged(mode) : null,
             child: Container(
-              height: 44,
+              height: 52,
               padding: const EdgeInsets.all(1.3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(26),
                 gradient: on ? AppColors.accentGradient : null,
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(26),
                   color: on ? p.surface : Colors.transparent,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
                 ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -320,7 +378,7 @@ class _ThemeToggle extends StatelessWidget {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: p.surfaceElevated,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Row(
         children: [

@@ -123,10 +123,12 @@ class SessionDetail {
         // only, and practice replies have both.
         final narration = _text(message['narration_text']);
         final target = _text(message['target_text']);
+        // Practice order: sentence, then explanation; a question has only
+        // the answer.
         final text = stripSoundTags(
-          target.isEmpty || narration.contains(target)
+          target.isEmpty || message['verdict'] == 'question'
               ? narration
-              : (narration.isEmpty ? target : '$narration\n$target'),
+              : (narration.isEmpty ? target : '$target\n$narration'),
         );
         if (text.isNotEmpty) {
           final id = message['id'];
