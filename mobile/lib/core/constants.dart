@@ -88,6 +88,16 @@ class AppConstants {
       ],
     ),
     RoleModel(
+      id: 'tech_recruiter',
+      title: 'Tech Recruiter',
+      defaultVoiceId: 'sanchita_hi_interview',
+      voiceIds: [
+        'sanchita_hi_interview',
+        'aditya_hi_sales',
+        'ratan_hi_documentary',
+      ],
+    ),
+    RoleModel(
       id: 'teacher_tutor',
       title: 'Teacher',
       defaultVoiceId: 'ishita_hi_edtech',

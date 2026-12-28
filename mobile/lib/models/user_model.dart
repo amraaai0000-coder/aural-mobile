@@ -10,6 +10,7 @@ class UserModel {
     this.themeMode = 'dark',
     this.fontStyle = 'noto_serif',
     this.createdAt,
+    this.levels,
   });
 
   final String id;
@@ -22,6 +23,12 @@ class UserModel {
   final String themeMode;
   final String fontStyle;
   final DateTime? createdAt;
+
+  /// Level per target language. Null when the backend does not send levels.
+  final Map<String, String>? levels;
+
+  bool get needsLevel =>
+      targetLang != null && levels != null && !levels!.containsKey(targetLang);
 
   bool get hasSelectedLanguages => nativeLang != null && targetLang != null;
 
@@ -45,6 +52,9 @@ class UserModel {
       themeMode: _readThemeMode(json['theme_mode']),
       fontStyle: json['font_style'] == 'system' ? 'system' : 'noto_serif',
       createdAt: createdRaw is String ? DateTime.tryParse(createdRaw) : null,
+      levels: json['levels'] is Map
+          ? (json['levels'] as Map).map((k, v) => MapEntry('$k', '$v'))
+          : null,
     );
   }
 
@@ -60,6 +70,7 @@ class UserModel {
       'theme_mode': themeMode,
       'font_style': fontStyle,
       'created_at': createdAt?.toIso8601String(),
+      if (levels != null) 'levels': levels,
     };
   }
 
@@ -74,6 +85,7 @@ class UserModel {
     String? themeMode,
     String? fontStyle,
     DateTime? createdAt,
+    Map<String, String>? levels,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -86,6 +98,7 @@ class UserModel {
       themeMode: themeMode ?? this.themeMode,
       fontStyle: fontStyle ?? this.fontStyle,
       createdAt: createdAt ?? this.createdAt,
+      levels: levels ?? this.levels,
     );
   }
 

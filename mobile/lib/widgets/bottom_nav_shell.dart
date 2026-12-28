@@ -18,6 +18,9 @@ import '../views/roleplay/roleplay_list_screen.dart';
 import '../views/roleplay/roleplay_session_screen.dart';
 import 'nav_icons.dart';
 
+/// Set after a language or level change, so the app lands on Practice.
+final ValueNotifier<bool> openPracticeRequest = ValueNotifier(false);
+
 /// Owns the per-user view models, so logging out discards them.
 class BottomNavShell extends StatelessWidget {
   const BottomNavShell({super.key});
@@ -56,6 +59,33 @@ class _Tabs extends StatefulWidget {
 class _TabsState extends State<_Tabs> {
   static const _history = 0, _practice = 1, _progress = 3;
   int _index = _history;
+
+  @override
+  void initState() {
+    super.initState();
+    if (openPracticeRequest.value) {
+      openPracticeRequest.value = false;
+      _index = _practice;
+    }
+    openPracticeRequest.addListener(_onPracticeRequest);
+  }
+
+  @override
+  void dispose() {
+    openPracticeRequest.removeListener(_onPracticeRequest);
+    super.dispose();
+  }
+
+  void _onPracticeRequest() {
+    if (!openPracticeRequest.value) return;
+    // After the frame: the root gate may be about to replace this shell.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !openPracticeRequest.value) return;
+      openPracticeRequest.value = false;
+      unawaited(_newSession());
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
 
   void _select(int index) {
     if (_index == _practice && index != _practice) {

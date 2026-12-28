@@ -83,6 +83,7 @@ class ApiClient {
     String path,
     Map<String, dynamic> body, {
     bool auth = true,
+    Duration? timeout,
   }) async {
     final uri = _buildUri(path);
     final headers = await _buildHeaders(auth: auth, jsonContentType: true);
@@ -90,8 +91,20 @@ class ApiClient {
     return _send(
       () => _httpClient
           .post(uri, headers: headers, body: encoded)
-          .timeout(_timeout),
+          .timeout(timeout ?? _timeout),
       auth: auth,
+    );
+  }
+
+  Future<dynamic> putJson(String path, Map<String, dynamic> body) async {
+    final uri = _buildUri(path);
+    final headers = await _buildHeaders(auth: true, jsonContentType: true);
+    final encoded = jsonEncode(body);
+    return _send(
+      () => _httpClient
+          .put(uri, headers: headers, body: encoded)
+          .timeout(_timeout),
+      auth: true,
     );
   }
 

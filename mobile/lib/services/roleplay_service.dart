@@ -49,7 +49,12 @@ class RoleplayService {
   }
 
   Future<RoleplayTurnResponse> turn(RoleplayTurnRequest request) async {
-    final response = await _api.postJson(turnPath, request.toJson());
+    // A hard Teacher question or a Tavily search can take longer than 25 s.
+    final response = await _api.postJson(
+      turnPath,
+      request.toJson(),
+      timeout: const Duration(seconds: 70),
+    );
     if (response is! Map<String, dynamic>) {
       throw const ApiException(message: 'Unexpected roleplay response.');
     }

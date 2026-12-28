@@ -15,6 +15,7 @@ import 'viewmodels/auth_viewmodel.dart';
 import 'viewmodels/settings_viewmodel.dart';
 import 'views/auth/login_screen.dart';
 import 'views/onboarding/language_selection_screen.dart';
+import 'views/onboarding/level_screen.dart';
 import 'views/splash/splash_screen.dart';
 import 'widgets/bottom_nav_shell.dart';
 
@@ -131,6 +132,9 @@ class _RootGateState extends State<_RootGate> {
     if (user == null) return const LoginScreen();
     if (!user.hasSelectedLanguages) {
       return const LanguageSelectionScreen(isOnboarding: true);
+    }
+    if (user.needsLevel) {
+      return LevelScreen(key: ValueKey(user.targetLang));
     }
     return BottomNavShell(key: ValueKey(user.id));
   }

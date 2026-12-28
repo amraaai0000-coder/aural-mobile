@@ -91,6 +91,73 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
   late String _selected = widget.selectedId;
   String? _playing;
   String? _error;
+  String _query = '';
+  final ScrollController _scroll = ScrollController();
+
+  static const _languageNames = {
+    'en-IN': ['english'],
+    'hi-IN': ['hindi', 'हिंदी', 'हिन्दी'],
+    'bn-IN': ['bengali', 'bangla', 'বাংলা'],
+    'gu-IN': ['gujarati', 'ગુજરાતી'],
+    'kn-IN': ['kannada', 'ಕನ್ನಡ'],
+    'ml-IN': ['malayalam', 'മലയാളം'],
+    'mr-IN': ['marathi', 'मराठी'],
+    'od-IN': ['odia', 'oriya', 'ଓଡ଼ିଆ'],
+    'pa-IN': ['punjabi', 'ਪੰਜਾਬੀ'],
+    'ta-IN': ['tamil', 'தமிழ்'],
+    'te-IN': ['telugu', 'తెలుగు'],
+  };
+
+  /// Voices of the typed language first, then bilingual ones, then the rest.
+  /// The order inside each group does not change.
+  List<VoiceModel> get _ordered {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return widget.voices;
+    int group(VoiceModel voice) {
+      final names = _languageNames[voice.language] ?? const <String>[];
+      if (names.any((name) => name.startsWith(query))) return 0;
+      return voice.languageLabel.toLowerCase().contains(query) ? 1 : 2;
+    }
+
+    return [
+      for (var g = 0; g < 3; g++)
+        ...widget.voices.where((voice) => group(voice) == g),
+    ];
+  }
+
+  Widget _search() {
+    final p = context.palette;
+    return TextField(
+      key: const ValueKey('voice_language_search'),
+      onChanged: (value) {
+        setState(() => _query = value);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+      textInputAction: TextInputAction.search,
+      style: TextStyle(color: p.textPrimary, fontSize: 13),
+      decoration: InputDecoration(
+        isDense: true,
+        filled: false,
+        hintText: 'Type a language, e.g. Hindi',
+        hintStyle: TextStyle(
+          color: p.textMuted.withValues(alpha: 0.6),
+          fontSize: 12,
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 6),
+        suffixIcon: Icon(Icons.search, size: 18, color: p.textMuted),
+        suffixIconConstraints: const BoxConstraints(minWidth: 24),
+        border: UnderlineInputBorder(
+          borderSide: BorderSide(color: p.borderStrong),
+        ),
+        enabledBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: p.borderStrong),
+        ),
+        focusedBorder: const UnderlineInputBorder(
+          borderSide: BorderSide(color: AppColors.cyan),
+        ),
+      ),
+    );
+  }
 
   Future<void> _preview(String voiceId) async {
     final stop = _playing == voiceId;
@@ -113,13 +180,20 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
   @override
   void dispose() {
     unawaited(_player.dispose());
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return SafeArea(
+    final voices = _ordered;
+    // Keeps the list and Done button above the keyboard while searching.
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.7,
@@ -141,21 +215,28 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                 ),
               ),
               const SizedBox(height: 14),
-              Text(
-                'Choose Voice',
-                style: TextStyle(
-                  color: p.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Text(
+                    'Choose Voice',
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: _search()),
+                ],
               ),
               const SizedBox(height: 12),
               Flexible(
                 child: ListView.separated(
+                  controller: _scroll,
                   shrinkWrap: true,
-                  itemCount: widget.voices.length,
+                  itemCount: voices.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, i) => _row(widget.voices[i]),
+                  itemBuilder: (context, i) => _row(voices[i]),
                 ),
               ),
               if (_error != null)
@@ -183,6 +264,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

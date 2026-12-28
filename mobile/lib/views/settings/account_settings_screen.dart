@@ -280,7 +280,7 @@ class AccountSettingsScreen extends StatelessWidget {
                           style: TextStyle(color: p.textPrimary, fontSize: 14),
                         ),
                         Text(
-                          'v.2.1.0',
+                          'v.2.4.1',
                           style: TextStyle(color: p.textMuted, fontSize: 12),
                         ),
                       ],

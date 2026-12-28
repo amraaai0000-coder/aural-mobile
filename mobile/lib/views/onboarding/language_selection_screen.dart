@@ -8,6 +8,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
+import '../../widgets/bottom_nav_shell.dart';
 
 class LanguageSelectionScreen extends StatefulWidget {
   const LanguageSelectionScreen({
@@ -88,8 +89,11 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
       return;
     }
     widget.onCompleted?.call();
+    // The root gate now shows the level page (if this language has no level)
+    // or the app, which opens on Practice.
+    openPracticeRequest.value = true;
     if (!widget.isOnboarding) {
-      Navigator.of(context).pop(true);
+      Navigator.of(context).popUntil((route) => route.isFirst);
     }
   }
 

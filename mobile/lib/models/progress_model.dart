@@ -4,14 +4,21 @@ class LanguageProgress {
   const LanguageProgress({
     required this.code,
     required this.turns,
-    this.accuracy,
+    this.level,
+    this.mastery,
+    this.trend,
   });
 
   final String code;
   final int turns;
 
-  /// 0..1, only when the backend sends enough data to compute it.
-  final double? accuracy;
+  final String? level;
+
+  /// 0..100, null until there are enough attempts.
+  final int? mastery;
+
+  /// 'up', 'down' or null.
+  final String? trend;
 }
 
 class ProgressData {
@@ -39,7 +46,13 @@ class ProgressData {
     final codes = <String>{...turns.keys, ...map(json['per_language']).keys};
     final languages = [
       for (final code in codes)
-        LanguageProgress(code: code, turns: _int(turns[code])),
+        LanguageProgress(
+          code: code,
+          turns: _int(turns[code]),
+          level: map(map(json['languages'])[code])['level'] as String?,
+          mastery: (map(map(json['languages'])[code])['mastery'] as num?)?.toInt(),
+          trend: map(map(json['languages'])[code])['trend'] as String?,
+        ),
     ]..sort((a, b) => b.turns.compareTo(a.turns));
 
     return ProgressData(

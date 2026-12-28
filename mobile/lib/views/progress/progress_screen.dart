@@ -251,8 +251,17 @@ class _LanguageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final accuracy = language.accuracy;
-    final fill = accuracy ?? (most == 0 ? 0.0 : language.turns / most);
+    final mastery = language.mastery;
+    final level = language.level;
+    // Without a score, turns are shown relatively and never as a full bar.
+    final fill = mastery != null
+        ? (mastery / 100).clamp(0.0, 1.0)
+        : (most == 0 ? 0.0 : 0.85 * language.turns / most);
+    final detail = [
+      if (level != null && level.isNotEmpty)
+        '${level[0].toUpperCase()}${level.substring(1)}',
+      mastery != null ? '$mastery%' : '${language.turns} turns',
+    ].join(' · ');
     return GlassCard(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -263,11 +272,22 @@ class _LanguageCard extends StatelessWidget {
                 child: Text(name, style: TextStyle(color: p.textPrimary)),
               ),
               Text(
-                accuracy != null
-                    ? '${(accuracy * 100).round()}%'
-                    : '${language.turns} turns',
+                detail,
                 style: const TextStyle(color: AppColors.orange, fontSize: 13),
               ),
+              if (language.trend != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Icon(
+                    language.trend == 'up'
+                        ? Icons.arrow_upward
+                        : Icons.arrow_downward,
+                    size: 14,
+                    color: language.trend == 'up'
+                        ? AppColors.cyan
+                        : AppColors.error,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 8),
@@ -281,15 +301,45 @@ class _LanguageCard extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: fill,
               heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: AppColors.accentGradient,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
+              child: const _PulsingBar(),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PulsingBar extends StatefulWidget {
+  const _PulsingBar();
+
+  @override
+  State<_PulsingBar> createState() => _PulsingBarState();
+}
+
+class _PulsingBarState extends State<_PulsingBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+    lowerBound: 0.55,
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _pulse,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: AppColors.accentGradient,
+          borderRadius: BorderRadius.circular(3),
+        ),
       ),
     );
   }
