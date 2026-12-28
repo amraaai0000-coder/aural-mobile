@@ -7,7 +7,4 @@
         <domain includeSubdomains="false">localhost</domain>
     </domain-config>
     <!-- Streaming speech to text relay. Testing only: move to wss:// before release. -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">ec2-52-66-252-24.ap-south-1.compute.amazonaws.com</domain>
-    </domain-config>
 </network-security-config>

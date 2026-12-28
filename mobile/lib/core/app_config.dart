@@ -9,7 +9,7 @@ class AppConfig {
   /// Streaming speech to text relay (plain ws:// for testing only).
   static const String wsBaseUrl = String.fromEnvironment(
     'WS_BASE_URL',
-    defaultValue: 'ws://ec2-52-66-252-24.ap-south-1.compute.amazonaws.com',
+    defaultValue: 'wss://aural.52.66.252.24.sslip.io',
   );
 
   static const String googleServerClientId = String.fromEnvironment(
