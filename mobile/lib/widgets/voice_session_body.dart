@@ -116,6 +116,7 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                             onTap: vm.tapOrb,
                             child: AuralOrb(
                               size: size,
+                              voiceId: vm.voiceId,
                               // The listening motion needs a human voice.
                               state: vm.orbState == OrbState.listening &&
                                       !vm.userSpeaking

@@ -28,7 +28,7 @@ class AppConfig {
   static const int audioSampleRateHz = 16000;
   static const int audioNumChannels = 1;
   static const int audioBitsPerSample = 16;
-  static const int silenceEndMs = 250;
+  static const int silenceEndMs = 500;
 
   static String get normalizedApiBaseUrl {
     final trimmed = apiBaseUrl.trim();

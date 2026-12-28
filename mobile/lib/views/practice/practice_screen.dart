@@ -52,6 +52,7 @@ class _PracticeScreenState extends State<PracticeScreen>
               context,
               session: vm,
               defaultVoiceId: AppConfig.defaultPracticeVoiceId,
+              mode: 'practice',
             ),
           ),
         ),

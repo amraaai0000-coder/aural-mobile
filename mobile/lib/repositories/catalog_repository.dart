@@ -12,18 +12,29 @@ class CatalogRepository {
   final VoiceCatalogService _voiceService;
   final RoleplayService _roleService;
 
-  List<VoiceModel>? _voices;
+  final Map<String?, List<VoiceModel>> _voices = {};
   List<RoleModel>? _roles;
 
-  Future<List<VoiceModel>> voices() async {
-    if (_voices != null) return _voices!;
+  Future<List<VoiceModel>> voices({String? mode}) async {
+    final cached = _voices[mode];
+    if (cached != null) return cached;
     try {
-      final fetched = await _voiceService.fetchVoices();
-      if (fetched.isNotEmpty) return _voices = fetched;
+      final fetched = await _voiceService.fetchVoices(mode: mode);
+      if (fetched.isNotEmpty) return _voices[mode] = fetched;
     } on ApiException {
       // Not cached, so the next call tries the server again.
     }
-    return AppConstants.fallbackVoices;
+    return _fallback(mode);
+  }
+
+  List<VoiceModel> _fallback(String? mode) {
+    if (mode == null) return AppConstants.fallbackVoices;
+    int rank(VoiceModel v) =>
+        (mode == 'practice' ? v.rankPractice : v.rankRoleplay) ?? 0;
+    return AppConstants.fallbackVoices
+        .where((v) => v.modes.contains(mode))
+        .toList()
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
   }
 
   Future<String> previewUrl(String voiceId) =>
@@ -41,8 +52,10 @@ class CatalogRepository {
   }
 
   String voiceName(String id) {
-    for (final voice in _voices ?? AppConstants.fallbackVoices) {
-      if (voice.id == id) return voice.displayName;
+    for (final list in [..._voices.values, AppConstants.fallbackVoices]) {
+      for (final voice in list) {
+        if (voice.id == id) return voice.displayName;
+      }
     }
     return voiceDisplayNameFromId(id);
   }

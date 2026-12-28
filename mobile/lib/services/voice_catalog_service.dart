@@ -16,8 +16,12 @@ class VoiceCatalogService {
     return url;
   }
 
-  Future<List<VoiceModel>> fetchVoices() async {
-    final response = await _api.getJson('/api/voices');
+  /// [mode] is 'practice' or 'roleplay', in rank order; null is every voice.
+  Future<List<VoiceModel>> fetchVoices({String? mode}) async {
+    final response = await _api.getJson(
+      '/api/voices',
+      queryParameters: mode == null ? null : {'mode': mode},
+    );
     final list =
         response is Map<String, dynamic> ? response['voices'] : response;
     if (list is! List) {

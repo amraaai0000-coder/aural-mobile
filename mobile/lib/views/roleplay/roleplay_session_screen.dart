@@ -87,7 +87,7 @@ class _RoleplaySessionScreenState extends State<RoleplaySessionScreen>
             context,
             session: _vm,
             defaultVoiceId: widget.role.defaultVoiceId,
-            voiceIds: widget.role.voiceIds,
+            mode: 'roleplay',
           ),
         ),
       ),

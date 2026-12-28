@@ -13,33 +13,33 @@ Uint8List pcm(int ms, int amplitude) {
 }
 
 void main() {
-  test('speech starts, then ends after exactly 250 ms of silence', () {
+  test('speech starts, then ends after exactly 500 ms of silence', () {
     final vad = VoiceActivityDetector();
-    expect(vad.silenceEndMs, 250);
+    expect(vad.silenceEndMs, 500);
     expect(vad.addChunk(pcm(500, 0)), isEmpty);
 
     final started = vad.addChunk(pcm(300, 8000));
     expect(started.single.type, VadEventType.startSpeech);
     expect(started.single.atMs, 530);
 
-    expect(vad.addChunk(pcm(240, 0)), isEmpty);
+    expect(vad.addChunk(pcm(490, 0)), isEmpty);
     final ended = vad.addChunk(pcm(10, 0)).single;
     expect(ended.type, VadEventType.endOfSpeech);
-    expect(ended.atMs, 1050);
-    // 200 ms pre-roll + 300 ms speech + 250 ms silence at 32 bytes per ms.
-    expect(ended.pcm!.length, 750 * 32);
+    expect(ended.atMs, 1300);
+    // 200 ms pre-roll + 300 ms speech + 500 ms silence at 32 bytes per ms.
+    expect(ended.pcm!.length, 1000 * 32);
   });
 
   test('timing does not depend on chunk size', () {
     final vad = VoiceActivityDetector();
-    final all = [...pcm(500, 0), ...pcm(300, 8000), ...pcm(300, 0)];
+    final all = [...pcm(500, 0), ...pcm(300, 8000), ...pcm(550, 0)];
     final times = <int>[];
     for (var i = 0; i < all.length; i += 333) {
       final end = i + 333 > all.length ? all.length : i + 333;
       final chunk = Uint8List.fromList(all.sublist(i, end));
       times.addAll(vad.addChunk(chunk).map((e) => e.atMs));
     }
-    expect(times, [530, 1050]);
+    expect(times, [530, 1300]);
   });
 
   test('WAV wrapper adds a 44 byte header', () {

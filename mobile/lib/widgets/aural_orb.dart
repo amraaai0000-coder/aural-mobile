@@ -7,24 +7,76 @@ import '../models/voice_session_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
-class OrbColors {
-  const OrbColors(this.a, this.b);
+/// Colours and motion of one voice, derived from its id (FNV-1a), so a voice
+/// looks the same after every restart.
+class VoiceOrbStyle {
+  const VoiceOrbStyle._({
+    required this.a,
+    required this.b,
+    required this.speed,
+    required this.wave,
+    required this.breathe,
+    required this.pulse,
+    required this.pulseRate,
+    required this.rhythmRate,
+    required this.ribbons,
+    required this.twist,
+    required this.spin,
+    required this.start,
+  });
+
+  factory VoiceOrbStyle.of(String voiceId) {
+    final colour = _hash(voiceId);
+    final shade = _hash('$voiceId#shade');
+    final motion = _hash('$voiceId#motion');
+    final shape = _hash('$voiceId#shape');
+    double unit(int hash, int shift) => ((hash >> shift) & 0xFF) / 255;
+
+    final hue = (colour >> 16) / 65536 * 360;
+    // The second colour stays 60 to 300 degrees away from the first.
+    final other = (hue + 60 + (colour & 0xFFFF) / 65536 * 240) % 360;
+    Color hsl(double h, double s, double l) =>
+        HSLColor.fromAHSL(1, h, s, l).toColor();
+
+    return VoiceOrbStyle._(
+      a: hsl(hue, 0.62 + unit(shade, 0) * 0.33, 0.48 + unit(shade, 8) * 0.20),
+      b: hsl(
+        other,
+        0.62 + unit(shade, 16) * 0.33,
+        0.52 + unit(shade, 24) * 0.20,
+      ),
+      speed: 0.65 + unit(motion, 0) * 0.85,
+      wave: 0.70 + unit(motion, 8) * 0.75,
+      breathe: 0.60 + unit(motion, 16) * 1.20,
+      pulse: 0.004 + unit(motion, 24) * 0.014,
+      pulseRate: 0.9 + unit(shape, 0) * 2.6,
+      rhythmRate: 0.70 + unit(shape, 8) * 0.65,
+      ribbons: 3 + (shape >> 16) % 4,
+      twist: unit(shape, 24) - 0.5,
+      spin: (shape >> 20).isEven ? 1 : -1,
+      start: (motion ^ shape) % 628 / 100,
+    );
+  }
 
   final Color a;
   final Color b;
-}
+  final double speed, wave, breathe, pulse, pulseRate, rhythmRate, twist, spin;
+  final int ribbons;
 
-/// Distinct pairs for the voice list, picked by index.
-const List<OrbColors> kVoiceOrbColors = [
-  OrbColors(AppColors.orbCyan, AppColors.orbAmber),
-  OrbColors(Color(0xFFF2B44B), Color(0xFF2FBFA8)),
-  OrbColors(Color(0xFF9B6BF2), Color(0xFFF2779B)),
-  OrbColors(Color(0xFF3FD493), Color(0xFF45C4E8)),
-  OrbColors(Color(0xFFF26B6B), Color(0xFFF2C14B)),
-  OrbColors(Color(0xFF5B8DF2), Color(0xFF9FE3F2)),
-  OrbColors(Color(0xFFE76FD0), Color(0xFF6E8BFF)),
-  OrbColors(Color(0xFFB7D957), Color(0xFF2E9E8F)),
-];
+  /// Where the animation begins, so neighbouring orbs are not in step.
+  final double start;
+
+  static int _hash(String text) {
+    var h = 0x811C9DC5;
+    for (final unit in text.codeUnits) {
+      h = ((h ^ unit) * 0x01000193) & 0xFFFFFFFF;
+    }
+    // Final mix, so ids that differ by one letter land far apart.
+    h = ((h ^ (h >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF;
+    h = ((h ^ (h >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF;
+    return h ^ (h >> 16);
+  }
+}
 
 class _Look {
   const _Look(
@@ -89,6 +141,19 @@ class _Look {
           ),
       };
 
+  /// The same state, in one voice's colours and movement.
+  _Look voiced(VoiceOrbStyle voice) => _Look(
+        voice.a,
+        voice.b,
+        speed: speed * voice.speed,
+        breathe: breathe * voice.breathe,
+        wave: wave * voice.wave,
+        glow: glow,
+        opacity: opacity,
+        levelGain: levelGain,
+        rhythm: rhythm,
+      );
+
   static _Look lerp(_Look x, _Look y, double t) {
     double d(double a, double b) => a + (b - a) * t;
     return _Look(
@@ -106,12 +171,22 @@ class _Look {
 }
 
 class _Motion extends ChangeNotifier {
-  _Motion(this.look);
+  _Motion(this.look, this.voice)
+      : phase = 0.8 + (voice?.start ?? 0),
+        clock = voice?.start ?? 0;
 
   _Look look;
-  double phase = 0.8;
-  double clock = 0;
+  VoiceOrbStyle? voice;
+  double phase;
+  double clock;
   double level = 0;
+
+  /// Switches voice at once instead of easing into it.
+  void change(VoiceOrbStyle? next, _Look target) {
+    voice = next;
+    look = target;
+    notifyListeners();
+  }
 
   void tick(double dt, _Look target, double targetLevel) {
     final k = 1 - math.exp(-dt * 5);
@@ -132,7 +207,7 @@ class AuralOrb extends StatefulWidget {
     this.state = OrbState.idle,
     this.level,
     this.animate = true,
-    this.colors,
+    this.voiceId,
     this.label,
   });
 
@@ -140,7 +215,8 @@ class AuralOrb extends StatefulWidget {
   final OrbState state;
   final ValueNotifier<double>? level;
   final bool animate;
-  final OrbColors? colors;
+  /// Takes this voice's colours and animation; null is the plain app orb.
+  final String? voiceId;
   final String? label;
 
   @override
@@ -149,22 +225,18 @@ class AuralOrb extends StatefulWidget {
 
 class _AuralOrbState extends State<AuralOrb>
     with SingleTickerProviderStateMixin {
-  late final _Motion _motion = _Motion(_target());
+  late VoiceOrbStyle? _voice = _styleOf(widget.voiceId);
+  late final _Motion _motion = _Motion(_target(), _voice);
   Ticker? _ticker;
   Duration _last = Duration.zero;
 
+  static VoiceOrbStyle? _styleOf(String? id) =>
+      id == null ? null : VoiceOrbStyle.of(id);
+
   _Look _target() {
     final look = _Look.of(widget.state);
-    final colors = widget.colors;
-    if (colors == null) return look;
-    return _Look(
-      colors.a,
-      colors.b,
-      speed: look.speed,
-      breathe: look.breathe,
-      wave: look.wave,
-      glow: look.glow,
-    );
+    final voice = _voice;
+    return voice == null ? look : look.voiced(voice);
   }
 
   @override
@@ -187,7 +259,12 @@ class _AuralOrbState extends State<AuralOrb>
   @override
   void didUpdateWidget(AuralOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.animate) _motion.look = _target();
+    if (oldWidget.voiceId != widget.voiceId) {
+      _voice = _styleOf(widget.voiceId);
+      _motion.change(_voice, _target());
+    } else if (!widget.animate) {
+      _motion.look = _target();
+    }
   }
 
   @override
@@ -234,10 +311,16 @@ class _OrbPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final look = motion.look;
     final t = motion.phase;
+    final voice = motion.voice;
+    final rate = voice?.rhythmRate ?? 1;
     final rhythm = look.rhythm *
-        (0.6 * math.sin(motion.clock * 7) +
-            0.4 * math.sin(motion.clock * 11.3));
+        (0.6 * math.sin(motion.clock * 7 * rate) +
+            0.4 * math.sin(motion.clock * 11.3 * rate));
+    final pulse = voice == null
+        ? 0.0
+        : voice.pulse * math.sin(motion.clock * voice.pulseRate);
     final scale = 1 +
+        pulse +
         look.breathe * math.sin(motion.clock * 1.6) +
         motion.level * look.levelGain +
         rhythm;
@@ -286,16 +369,21 @@ class _OrbPainter extends CustomPainter {
     // Folded glass ribbons that drift inside the sphere.
     Offset polar(double angle, double radius) =>
         c + Offset(math.cos(angle), math.sin(angle)) * radius;
-    for (var i = 0; i < 4; i++) {
-      final direction = i.isEven ? 1.0 : -1.0;
-      final angle = t * (0.45 + 0.14 * i) * direction + i * 1.65;
+    final ribbons = voice?.ribbons ?? 4;
+    final spacing = voice == null ? 1.65 : 2 * math.pi / ribbons + 0.1;
+    final twist = voice?.twist ?? 0;
+    // More ribbons are drawn fainter, so the sphere never washes out.
+    final strength = alpha * math.min(1.0, 4 / ribbons);
+    for (var i = 0; i < ribbons; i++) {
+      final direction = (i.isEven ? 1.0 : -1.0) * (voice?.spin ?? 1);
+      final angle = t * (0.45 + 0.14 * i) * direction + i * spacing;
       final sway = math.sin(t * 1.3 + i * 2.1) * look.wave;
       final p0 = polar(angle, r * 0.97);
       final p1 = polar(angle + math.pi * 0.92, r * 0.97);
-      final c1 = polar(angle + 0.9, r * (0.55 + sway));
-      final c2 = polar(angle + 2.2, r * (0.20 + sway));
-      final c3 = polar(angle + 2.0, r * (0.85 - sway * 0.5));
-      final c4 = polar(angle + 0.8, r * (0.05 + sway));
+      final c1 = polar(angle + 0.9 + twist, r * (0.55 + sway));
+      final c2 = polar(angle + 2.2 - twist, r * (0.20 + sway));
+      final c3 = polar(angle + 2.0 + twist, r * (0.85 - sway * 0.5));
+      final c4 = polar(angle + 0.8 - twist, r * (0.05 + sway));
       final path = Path()
         ..moveTo(p0.dx, p0.dy)
         ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p1.dx, p1.dy)
@@ -307,7 +395,7 @@ class _OrbPainter extends CustomPainter {
           ..blendMode = BlendMode.plus
           ..shader = LinearGradient(
             colors: [
-              color.withValues(alpha: 0.34 * alpha),
+              color.withValues(alpha: 0.34 * strength),
               color.withValues(alpha: 0.03),
             ],
           ).createShader(Rect.fromPoints(p0, p1).inflate(r * 0.2)),
@@ -318,7 +406,7 @@ class _OrbPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(0.6, r * 0.012)
           ..blendMode = BlendMode.plus
-          ..color = color.withValues(alpha: 0.38 * alpha),
+          ..color = color.withValues(alpha: 0.38 * strength),
       );
     }
 

@@ -112,11 +112,16 @@ class HistoryScreen extends StatelessWidget {
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                         label: Text(label),
+                        labelStyle: const TextStyle(color: Colors.white),
                         selected: vm.filter == value,
                         showCheckmark: false,
                         shape: const StadiumBorder(),
-                        backgroundColor: p.surface,
-                        selectedColor: p.surfaceElevated,
+                        // Light theme needs a dark fill behind white text.
+                        backgroundColor:
+                            p.isDark ? p.surface : const Color(0xFF39505E),
+                        selectedColor: p.isDark
+                            ? p.surfaceElevated
+                            : const Color(0xFF1C2630),
                         side: BorderSide(
                           color: vm.filter == value ? AppColors.cyan : p.border,
                         ),

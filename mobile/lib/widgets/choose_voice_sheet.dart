@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/api_client.dart';
 import '../core/app_state.dart';
 import '../models/voice_model.dart';
 import '../services/tts_player.dart';
@@ -13,35 +12,17 @@ import '../viewmodels/voice_session_viewmodel.dart';
 import 'aural_orb.dart';
 
 /// Opens the sheet for [session] and applies the choice on "Done".
-/// [voiceIds] limits the list to a role; null shows the whole catalog.
+/// [mode] is 'practice' or 'roleplay' and picks that ranked voice list.
 Future<void> pickVoice(
   BuildContext context, {
   required VoiceSessionViewModel session,
   required String defaultVoiceId,
-  List<String>? voiceIds,
+  required String mode,
 }) async {
   final services = context.read<AppServices>();
   await session.holdCapture();
-  final catalog = await services.catalog.voices();
+  final voices = await services.catalog.voices(mode: mode);
   if (!context.mounted) return session.releaseCapture();
-
-  final byId = {for (final v in catalog) v.id: v};
-  final ids = voiceIds ??
-      [
-        if (byId.containsKey(defaultVoiceId)) defaultVoiceId,
-        ...byId.keys.where((id) => id != defaultVoiceId),
-      ];
-  final voices = [
-    for (final id in ids)
-      byId[id] ??
-          VoiceModel(
-            id: id,
-            name: voiceDisplayNameFromId(id),
-            gender: '',
-            language: '',
-            style: '',
-          ),
-  ];
 
   final chosen = await showModalBottomSheet<String>(
     context: context,
@@ -98,10 +79,8 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
       final url = await widget.previewUrl(voiceId);
       if (!mounted || _playing != voiceId) return;
       await _player.playUrl(url);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not play this voice.');
+      if (mounted) setState(() => _error = 'Preview abhi available nahi hai');
     }
     if (mounted && _playing == voiceId) setState(() => _playing = null);
   }
@@ -151,10 +130,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
                   shrinkWrap: true,
                   itemCount: widget.voices.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, i) => _row(
-                    widget.voices[i],
-                    kVoiceOrbColors[i % kVoiceOrbColors.length],
-                  ),
+                  itemBuilder: (context, i) => _row(widget.voices[i]),
                 ),
               ),
               if (_error != null)
@@ -186,7 +162,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
     );
   }
 
-  Widget _row(VoiceModel voice, OrbColors colors) {
+  Widget _row(VoiceModel voice) {
     final p = context.palette;
     final selected = voice.id == _selected;
     return Material(
@@ -202,32 +178,53 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
           padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
           child: Row(
             children: [
-              AuralOrb(size: 34, animate: false, colors: colors),
+              AuralOrb(size: 34, voiceId: voice.id),
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  voice.displayName,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.textPrimary),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            voice.listName,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textPrimary),
+                          ),
+                        ),
+                        if (voice.id == widget.defaultId)
+                          Container(
+                            margin: const EdgeInsets.only(left: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: p.borderStrong),
+                            ),
+                            child: Text(
+                              'Default',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (voice.languageLabel.isNotEmpty)
+                      Text(
+                        voice.languageLabel,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: p.textMuted, fontSize: 12),
+                      ),
+                  ],
                 ),
               ),
-              if (voice.id == widget.defaultId)
-                Container(
-                  margin: const EdgeInsets.only(left: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: p.borderStrong),
-                  ),
-                  child: Text(
-                    'Default',
-                    style: TextStyle(color: p.textSecondary, fontSize: 11),
-                  ),
-                ),
-              const Spacer(),
               IconButton(
-                tooltip: 'Preview ${voice.displayName}',
+                tooltip: 'Preview ${voice.listName}',
                 onPressed: () => _preview(voice.id),
                 icon: Icon(
                   _playing == voice.id

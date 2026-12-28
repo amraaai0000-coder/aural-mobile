@@ -8,6 +8,10 @@ class VoiceModel {
     required this.language,
     required this.style,
     this.defaultRole,
+    this.languageLabel = '',
+    this.modes = const [],
+    this.rankPractice,
+    this.rankRoleplay,
   });
 
   final String id;
@@ -16,6 +20,15 @@ class VoiceModel {
   final String language;
   final String style;
   final String? defaultRole;
+  final String languageLabel;
+  final List<String> modes;
+  final int? rankPractice;
+  final int? rankRoleplay;
+
+  /// Name with style, as listed in the voice sheet: "Aparna · Edtech".
+  String get listName => name.trim().isEmpty
+      ? voiceDisplayNameFromId(id)
+      : name.replaceFirst(' - ', ' · ');
 
   /// Only the voice's own name: "Sanchita - Interview" -> "Sanchita".
   String get displayName {
@@ -34,6 +47,13 @@ class VoiceModel {
       defaultRole: rawDefaultRole is String && rawDefaultRole.trim().isNotEmpty
           ? rawDefaultRole.trim()
           : null,
+      languageLabel: (json['language_label'] ?? '').toString(),
+      modes: [
+        if (json['modes'] is List)
+          for (final mode in json['modes'] as List) mode.toString(),
+      ],
+      rankPractice: (json['rank_practice'] as num?)?.toInt(),
+      rankRoleplay: (json['rank_roleplay'] as num?)?.toInt(),
     );
   }
 
@@ -45,6 +65,10 @@ class VoiceModel {
       'language': language,
       'style': style,
       'default_role': defaultRole,
+      'language_label': languageLabel,
+      'modes': modes,
+      'rank_practice': rankPractice,
+      'rank_roleplay': rankRoleplay,
     };
   }
 }
