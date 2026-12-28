@@ -207,6 +207,17 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Returns an error message, or null once the account is gone.
+  Future<String?> deleteAccount() async {
+    try {
+      await _authService.deleteAccount();
+    } on ApiException catch (error) {
+      return error.message;
+    }
+    await logout();
+    return null;
+  }
+
   Future<void> logout() async {
     _stopResendTimer();
     await _secureStorage.deleteAccessToken();

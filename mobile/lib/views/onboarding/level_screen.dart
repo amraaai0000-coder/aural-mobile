@@ -9,7 +9,7 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
 import '../../widgets/bottom_nav_shell.dart';
 
-/// Asked once for each target language.
+/// Asked once, when a new account has chosen its languages.
 class LevelScreen extends StatefulWidget {
   const LevelScreen({super.key});
 
@@ -18,7 +18,7 @@ class LevelScreen extends StatefulWidget {
 }
 
 class _LevelScreenState extends State<LevelScreen> {
-  static const _levels = ['Beginner', 'Intermediate', 'Fluent'];
+  static const _levels = ['Beginner', 'Intermediate', 'Advanced', 'Fluent'];
   String? _selected;
   bool _saving = false;
 

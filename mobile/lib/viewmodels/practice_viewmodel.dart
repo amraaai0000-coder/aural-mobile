@@ -47,7 +47,6 @@ class PracticeViewModel extends VoiceSessionViewModel {
       sessionId: response.sessionId,
       messageId: response.messageId,
       replyText: response.displayText,
-      replyExtra: response.exampleText,
       audioCues: response.audioCues,
     );
   }

@@ -20,7 +20,6 @@ class ProgressScreen extends StatelessWidget {
     final vm = context.watch<ProgressViewModel>();
     final settings = context.watch<SettingsViewModel>();
     final data = vm.data;
-    final most = data.languages.fold<int>(0, (m, l) => math.max(m, l.turns));
     TextStyle heading() => TextStyle(
           color: p.textPrimary,
           fontSize: 16,
@@ -132,7 +131,6 @@ class ProgressScreen extends StatelessWidget {
                     child: _LanguageCard(
                       name: settings.languageNameFor(language.code),
                       language: language,
-                      most: most,
                     ),
                   ),
               ],
@@ -241,30 +239,60 @@ class _LanguageCard extends StatelessWidget {
   const _LanguageCard({
     required this.name,
     required this.language,
-    required this.most,
   });
 
   final String name;
   final LanguageProgress language;
-  final int most;
+
+  /// (level, its first point, its place on the bar from 0 to 1).
+  static const _levels = [
+    ('Beginner', 0, 0.0),
+    ('Intermediate', 2000, 0.38),
+    ('Advanced', 5000, 0.62),
+    ('Fluent', 10000, 1.0),
+  ];
+
+  /// The bar is not linear: it runs evenly from one tick to the next.
+  static double _fill(double points) {
+    for (var i = 1; i < _levels.length; i++) {
+      final (_, from, start) = _levels[i - 1];
+      final (_, to, end) = _levels[i];
+      if (points < to) {
+        return start + (end - start) * math.max(0, points - from) / (to - from);
+      }
+    }
+    return 1;
+  }
+
+  /// "50", "0.5" or "12.25", without trailing zeros.
+  static String _number(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+
+  static String _status(double points) {
+    final now = _number(points);
+    for (final (name, from, _) in _levels) {
+      if (points < from) {
+        return '($now) — Current points: $now, '
+            'reach $from points to become $name';
+      }
+    }
+    return '($now) — Current points: $now';
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final mastery = language.mastery;
     final level = language.level;
-    // Without a score, turns are shown relatively and never as a full bar.
-    final fill = mastery != null
-        ? (mastery / 100).clamp(0.0, 1.0)
-        : (most == 0 ? 0.0 : 0.85 * language.turns / most);
     final detail = [
       if (level != null && level.isNotEmpty)
         '${level[0].toUpperCase()}${level.substring(1)}',
-      mastery != null ? '$mastery%' : '${language.turns} turns',
+      '${language.turns} turns',
     ].join(' · ');
     return GlassCard(
       padding: const EdgeInsets.all(12),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -292,32 +320,107 @@ class _LanguageCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Container(
+            width: double.infinity,
             height: 5,
-            alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
               color: p.surfaceElevated,
               borderRadius: BorderRadius.circular(3),
             ),
-            child: FractionallySizedBox(
-              widthFactor: fill,
-              heightFactor: 1,
-              child: const _PulsingBar(),
+            child: Stack(
+              children: [
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: _fill(language.points),
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: AppColors.accentGradient,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14, height: 5, child: _PulsingSpark()),
+              ],
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            _status(language.points),
+            style: TextStyle(color: p.textSecondary, fontSize: 11),
+          ),
+          const SizedBox(height: 8),
+          const _LevelTicks(_levels),
         ],
       ),
     );
   }
 }
 
-class _PulsingBar extends StatefulWidget {
-  const _PulsingBar();
+/// Upright marks along the foot of the box, in line with the bar above.
+class _LevelTicks extends StatelessWidget {
+  const _LevelTicks(this.levels);
+
+  final List<(String, int, double)> levels;
+
+  static const _labelWidth = 64.0;
 
   @override
-  State<_PulsingBar> createState() => _PulsingBarState();
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final ink = p.isDark ? Colors.white : p.textPrimary;
+    return LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        height: 36,
+        child: Stack(
+          children: [
+            for (final (name, points, at) in levels) ...[
+              Positioned(
+                left: at * (box.maxWidth - 1.5),
+                child: Container(width: 1.5, height: 8, color: ink),
+              ),
+              Positioned(
+                top: 10,
+                left: _labelLeft(at, box.maxWidth),
+                width: _labelWidth,
+                height: 26,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment(at * 2 - 1, -1),
+                  child: Text(
+                    points == 0 ? name : '$name\n(${_grouped(points)}+)',
+                    textAlign: at == 0
+                        ? TextAlign.left
+                        : (at == 1 ? TextAlign.right : TextAlign.center),
+                    style: TextStyle(color: ink, fontSize: 9, height: 1.3),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Centred under its mark, but never past either end of the box.
+  static double _labelLeft(double at, double width) {
+    final double last = math.max(0.0, width - _labelWidth);
+    return (at * width - _labelWidth / 2).clamp(0.0, last).toDouble();
+  }
+
+  static String _grouped(int points) =>
+      points < 10000 ? '$points' : '${points ~/ 1000},000';
 }
 
-class _PulsingBarState extends State<_PulsingBar>
+/// The small loading animation at the start of the bar.
+class _PulsingSpark extends StatefulWidget {
+  const _PulsingSpark();
+
+  @override
+  State<_PulsingSpark> createState() => _PulsingSparkState();
+}
+
+class _PulsingSparkState extends State<_PulsingSpark>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
@@ -337,7 +440,7 @@ class _PulsingBarState extends State<_PulsingBar>
       opacity: _pulse,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: AppColors.accentGradient,
+          color: AppColors.orange,
           borderRadius: BorderRadius.circular(3),
         ),
       ),

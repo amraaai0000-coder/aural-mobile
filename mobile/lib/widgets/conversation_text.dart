@@ -6,6 +6,29 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../viewmodels/settings_viewmodel.dart';
 
+/// Pieces of a line that appear at once: a word, or a whole bracket.
+final RegExp _pieces =
+    RegExp(r'\((?:[^()]|\([^()]*\))*\)|\s+|[^\s(]+|\(');
+
+/// Characters of [text] to show once [fraction] (0..1) of its audio is heard.
+/// A bracket holds pronunciation, which is never spoken: it takes no time and
+/// appears whole as soon as the words before it have been heard.
+int revealedLength(String text, double fraction) {
+  bool isBracket(Match piece) => piece[0]!.length > 1 && piece[0]![0] == '(';
+  final pieces = _pieces.allMatches(text).toList();
+  final spoken = pieces
+      .where((piece) => !isBracket(piece))
+      .fold<int>(0, (total, piece) => total + piece[0]!.length);
+  var left = (fraction * spoken).ceil();
+  var shown = 0;
+  for (final piece in pieces) {
+    if (left < 0 || (left == 0 && !isBracket(piece))) break;
+    shown = piece.end;
+    if (!isBracket(piece)) left -= piece[0]!.length;
+  }
+  return shown;
+}
+
 /// One plain "You:" or "Aural:" line, never a bubble.
 class TurnText extends StatelessWidget {
   const TurnText({
@@ -18,7 +41,7 @@ class TurnText extends StatelessWidget {
     this.spoken,
   });
 
-  /// Characters heard so far; later words are not shown. Null shows all.
+  /// Characters to show, from [revealedLength]. Null shows all.
   final int? spoken;
 
   /// Shows a play button beside an AI message.
@@ -50,14 +73,9 @@ class TurnText extends StatelessWidget {
           if (spoken == null)
             TextSpan(text: message.text, style: TextStyle(color: bodyColor))
           else
-            for (final word in RegExp(r'\s+|\S+').allMatches(message.text))
-              if (word.start < spoken!)
-                TextSpan(text: word[0], style: TextStyle(color: bodyColor)),
-          if (spoken == null && message.extra.isNotEmpty)
-            TextSpan(
-              text: '\n\n${message.extra}',
-              style: TextStyle(color: p.textSecondary),
-            ),
+            for (final piece in _pieces.allMatches(message.text))
+              if (piece.start < spoken!)
+                TextSpan(text: piece[0], style: TextStyle(color: bodyColor)),
         ],
       ),
       textAlign: textAlign,

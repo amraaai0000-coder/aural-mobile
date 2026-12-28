@@ -3,15 +3,11 @@ class ChatMessage {
     required this.fromUser,
     required this.text,
     this.id,
-    this.extra = '',
     this.options = const [],
   });
 
   /// Answer buttons shown under an AI message; never spoken.
   final List<String> options;
-
-  /// Shown under the text but never spoken, such as the practice example.
-  final String extra;
 
   /// Server id of an AI message; its audio is replayed by this id.
   final int? id;
@@ -81,7 +77,6 @@ class TurnResult {
     required this.replyText,
     required this.audioCues,
     this.messageId,
-    this.replyExtra = '',
     this.options = const [],
     this.feedback = '',
     this.feedbackId,
@@ -91,7 +86,6 @@ class TurnResult {
   final String feedback;
   final int? feedbackId;
   final List<String> options;
-  final String replyExtra;
   final String? sessionId;
   final String replyText;
   final List<AudioCue> audioCues;
@@ -151,7 +145,7 @@ class PracticeTurnResponse {
   final String meaningNative;
   final String explanation;
 
-  /// 'present', 'past' and 'future' sentences; missing ones are left out.
+  /// 'present', 'past' and 'future' lines; missing ones are left out.
   final Map<String, String> example;
 
   final int? messageId;
@@ -165,18 +159,17 @@ class PracticeTurnResponse {
 
   /// The example sentences, one per line.
   String get exampleText => [
-        for (final (key, label) in const [
-          ('present', 'Present'),
-          ('past', 'Past'),
-          ('future', 'Future'),
-        ])
-          if ((example[key] ?? '').isNotEmpty) '$label: ${example[key]}',
+        for (final key in const ['present', 'past', 'future'])
+          if ((example[key] ?? '').isNotEmpty) example[key]!,
       ].join('\n');
 
-  /// Sentence first, then the explanation: the order they are spoken in.
+  /// Sentence, explanation, then the examples: the order they are spoken in.
   String get displayText {
     if (explanation.isNotEmpty) {
-      return [corrected, explanation].where((s) => s.isNotEmpty).join('\n');
+      final reply = [corrected, explanation].where((s) => s.isNotEmpty);
+      return [reply.join('\n'), exampleText]
+          .where((s) => s.isNotEmpty)
+          .join('\n\n');
     }
     if (narration.isEmpty) return targetText;
     final phrase = targetText.isNotEmpty ? targetText : targetPhraseEn;

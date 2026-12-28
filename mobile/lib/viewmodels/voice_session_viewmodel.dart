@@ -230,7 +230,6 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       fromUser: false,
       text: result.replyText,
       id: result.messageId,
-      extra: result.replyExtra,
       options: result.options,
     );
     if (result.feedback.isNotEmpty && result.audioCues.length > 1) {

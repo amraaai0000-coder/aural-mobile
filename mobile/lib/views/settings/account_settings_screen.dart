@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_client.dart';
+import '../../core/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../viewmodels/auth_viewmodel.dart';
@@ -71,21 +73,97 @@ class AccountSettingsScreen extends StatelessWidget {
     }
   }
 
+  static const Map<String, String> _levelNames = {
+    'beginner': 'Beginner',
+    'intermediate': 'Intermediate',
+    'advanced': 'Advanced',
+    'fluent': 'Fluent',
+  };
+
+  Future<void> _pickLevel(BuildContext context, String target) async {
+    final api = context.read<AppServices>().api;
+    final auth = context.read<AuthViewModel>();
+    final current = auth.user?.levels?[target];
+    final level = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in _levelNames.entries)
+              ListTile(
+                title: Text(entry.value),
+                selected: entry.key == current,
+                trailing:
+                    entry.key == current ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(sheet).pop(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (level == null) return;
+    try {
+      await api.putJson('/api/levels', {'lang': target, 'level': level});
+      final user = auth.user;
+      if (user == null) return;
+      auth.applyUserUpdate(
+        user.copyWith(levels: {...?user.levels, target: level}),
+      );
+    } on ApiException catch (error) {
+      if (context.mounted) _message(context, error.message);
+    }
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final auth = context.read<AuthViewModel>();
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete Account?'),
+        content: const Text(
+          'Your conversations, progress, levels and photo will be deleted. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    final error = await auth.deleteAccount();
+    if (error != null && context.mounted) _message(context, error);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final ink = _ink(p);
     final auth = context.watch<AuthViewModel>();
     final settings = context.watch<SettingsViewModel>();
     final user = auth.user;
     final native = settings.languageNameFor(settings.nativeLang);
     final target = settings.languageNameFor(settings.targetLang);
+    final level = _levelNames[user?.levels?[settings.targetLang]];
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Account',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: ink,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         shape: Border(bottom: BorderSide(color: p.border)),
       ),
@@ -151,7 +229,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                   user?.email ?? '',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: p.textPrimary,
+                                    color: ink,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -169,7 +247,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                   child: Text(
                                     user?.providerLabel ?? '',
                                     style: TextStyle(
-                                      color: p.textSecondary,
+                                      color: ink,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -196,7 +274,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                 color: p.textSecondary,
                               ),
                               const SizedBox(width: 12),
-                              const Text('Appearance'),
+                              Text('Appearance', style: TextStyle(color: ink)),
                             ],
                           ),
                           const SizedBox(height: 10),
@@ -220,10 +298,15 @@ class AccountSettingsScreen extends StatelessWidget {
                           Icon(Icons.font_download_outlined,
                               color: p.textSecondary),
                           const SizedBox(width: 12),
-                          const Expanded(child: Text('Font Style')),
+                          Expanded(
+                            child: Text(
+                              'Font Style',
+                              style: TextStyle(color: ink),
+                            ),
+                          ),
                           Text(
                             _fontNames[settings.fontStyle] ?? '',
-                            style: TextStyle(color: p.textSecondary),
+                            style: TextStyle(color: ink),
                           ),
                           Icon(Icons.chevron_right, color: p.textSecondary),
                         ],
@@ -251,17 +334,58 @@ class AccountSettingsScreen extends StatelessWidget {
                               native.isEmpty || target.isEmpty
                                   ? 'Language'
                                   : 'Language ($native → $target)',
+                              style: TextStyle(color: ink),
                             ),
                           ),
                           Icon(Icons.chevron_right, color: p.textSecondary),
                         ],
                       ),
                     ),
+                    if (level != null) ...[
+                      const SizedBox(height: 14),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 18,
+                        ),
+                        onTap: () => _pickLevel(context, settings.targetLang),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.signal_cellular_alt,
+                              color: p.textSecondary,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Level in $target',
+                                style: TextStyle(color: ink),
+                              ),
+                            ),
+                            Text(level, style: TextStyle(color: ink)),
+                            Icon(Icons.chevron_right, color: p.textSecondary),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 28),
+                    _ActionRow(
+                      icon: Icons.logout,
+                      iconColor: ink,
+                      label: 'Logout',
+                      onTap: auth.logout,
+                    ),
+                    _ActionRow(
+                      icon: Icons.delete_outline,
+                      iconColor: AppColors.error,
+                      label: 'Delete Account',
+                      onTap: () => _deleteAccount(context),
+                    ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.only(top: 14),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -277,32 +401,55 @@ class AccountSettingsScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Aural by Kirok Ai',
-                          style: TextStyle(color: p.textPrimary, fontSize: 14),
+                          style: TextStyle(color: ink, fontSize: 14),
                         ),
                         Text(
                           'v.2.4.1',
-                          style: TextStyle(color: p.textMuted, fontSize: 12),
+                          style: TextStyle(color: ink, fontSize: 12),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              FilledButton.icon(
-                onPressed: auth.logout,
-                style: FilledButton.styleFrom(
-                  backgroundColor: p.actionBackground,
-                  foregroundColor: p.actionForeground,
-                  minimumSize: const Size.fromHeight(50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.logout, size: 19),
-                label: const Text('Logout'),
-              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Every text on this page: white on dark, black on light.
+Color _ink(AuralPalette p) => p.isDark ? Colors.white : Colors.black;
+
+/// A small icon and label at the end of the page.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: iconColor),
+            const SizedBox(width: 12),
+            Text(label, style: TextStyle(color: _ink(context.palette))),
+          ],
         ),
       ),
     );
@@ -356,13 +503,13 @@ class _ThemeToggle extends StatelessWidget {
                         label,
                         style: TextStyle(
                           fontSize: 13,
-                          color: on ? p.textPrimary : p.textMuted,
+                          color: _ink(p),
                         ),
                       ),
                       if (note != null)
                         Text(
                           note,
-                          style: TextStyle(fontSize: 9, color: p.textMuted),
+                          style: TextStyle(fontSize: 9, color: _ink(p)),
                         ),
                     ],
                   ),

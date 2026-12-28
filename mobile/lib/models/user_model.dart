@@ -27,6 +27,7 @@ class UserModel {
   /// Level per target language. Null when the backend does not send levels.
   final Map<String, String>? levels;
 
+  /// Only a new account: the server fills in a level for every older one.
   bool get needsLevel =>
       targetLang != null && levels != null && !levels!.containsKey(targetLang);
 

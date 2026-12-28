@@ -27,7 +27,7 @@ int? revealedChars(
   if (!speaking) return null;
   if (heard == null) return 0;
   final total = math.max(vm.spokenLength, message.text.length);
-  return (heard.fraction(total) * message.text.length).ceil();
+  return revealedLength(message.text, heard.fraction(total));
 }
 
 /// The one line under the orb: the learner's words until Aural is heard, then

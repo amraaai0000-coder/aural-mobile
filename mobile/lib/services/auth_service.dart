@@ -157,6 +157,11 @@ class AuthService {
     return UserModel.fromJson(payload);
   }
 
+  /// Deletes the signed-in account and everything stored for it.
+  Future<void> deleteAccount() async {
+    await _apiClient.deleteJson('/api/auth/account');
+  }
+
   Future<String> uploadAvatar(XFile file) async {
     final filename = file.name.trim().isNotEmpty ? file.name.trim() : file.path;
     final extension = _extractExtension(filename);

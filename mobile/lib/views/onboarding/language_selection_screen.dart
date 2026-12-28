@@ -89,8 +89,8 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
       return;
     }
     widget.onCompleted?.call();
-    // The root gate now shows the level page (if this language has no level)
-    // or the app, which opens on Practice.
+    // The root gate now shows the level page (for a new account) or the app,
+    // which opens on Practice.
     openPracticeRequest.value = true;
     if (!widget.isOnboarding) {
       Navigator.of(context).popUntil((route) => route.isFirst);
