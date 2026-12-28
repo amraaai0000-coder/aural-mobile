@@ -9,7 +9,7 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
 import '../../widgets/bottom_nav_shell.dart';
 
-/// Asked once, when a new account has chosen its languages.
+/// Asked once for each target language.
 class LevelScreen extends StatefulWidget {
   const LevelScreen({super.key});
 

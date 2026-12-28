@@ -40,6 +40,80 @@ class AccountSettingsScreen extends StatelessWidget {
     }
   }
 
+  static String _levelName(String level) =>
+      level.isEmpty ? level : '${level[0].toUpperCase()}${level.substring(1)}';
+
+  Future<void> _pickLevel(BuildContext context) async {
+    final auth = context.read<AuthViewModel>();
+    final api = context.read<AppServices>().api;
+    final target = auth.user?.targetLang;
+    if (target == null) return;
+    final current = auth.user?.levels?[target] ?? 'beginner';
+    final level = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final value in const [
+              'beginner',
+              'intermediate',
+              'advanced',
+              'fluent',
+            ])
+              ListTile(
+                title: Text(_levelName(value)),
+                selected: value == current,
+                trailing: value == current ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(sheet).pop(value),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (level == null || level == current) return;
+    try {
+      await api.putJson('/api/levels', {'lang': target, 'level': level});
+      final user = auth.user;
+      if (user == null) return;
+      auth.applyUserUpdate(
+        user.copyWith(levels: {...?user.levels, target: level}),
+      );
+    } on ApiException catch (error) {
+      if (context.mounted) _message(context, error.message);
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final auth = context.read<AuthViewModel>();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text(
+          'Your sessions, messages, progress and photo will be deleted. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    final error = await auth.deleteAccount();
+    if (error != null && context.mounted) _message(context, error);
+  }
+
   static const Map<String, String> _fontNames = {
     'noto_serif': 'Noto Serif',
     'system': 'Default System',
@@ -73,97 +147,21 @@ class AccountSettingsScreen extends StatelessWidget {
     }
   }
 
-  static const Map<String, String> _levelNames = {
-    'beginner': 'Beginner',
-    'intermediate': 'Intermediate',
-    'advanced': 'Advanced',
-    'fluent': 'Fluent',
-  };
-
-  Future<void> _pickLevel(BuildContext context, String target) async {
-    final api = context.read<AppServices>().api;
-    final auth = context.read<AuthViewModel>();
-    final current = auth.user?.levels?[target];
-    final level = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final entry in _levelNames.entries)
-              ListTile(
-                title: Text(entry.value),
-                selected: entry.key == current,
-                trailing:
-                    entry.key == current ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.of(sheet).pop(entry.key),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (level == null) return;
-    try {
-      await api.putJson('/api/levels', {'lang': target, 'level': level});
-      final user = auth.user;
-      if (user == null) return;
-      auth.applyUserUpdate(
-        user.copyWith(levels: {...?user.levels, target: level}),
-      );
-    } on ApiException catch (error) {
-      if (context.mounted) _message(context, error.message);
-    }
-  }
-
-  Future<void> _deleteAccount(BuildContext context) async {
-    final auth = context.read<AuthViewModel>();
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Delete Account?'),
-        content: const Text(
-          'Your conversations, progress, levels and photo will be deleted. '
-          'This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (sure != true) return;
-    final error = await auth.deleteAccount();
-    if (error != null && context.mounted) _message(context, error);
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final ink = _ink(p);
     final auth = context.watch<AuthViewModel>();
     final settings = context.watch<SettingsViewModel>();
     final user = auth.user;
     final native = settings.languageNameFor(settings.nativeLang);
     final target = settings.languageNameFor(settings.targetLang);
-    final level = _levelNames[user?.levels?[settings.targetLang]];
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Text(
+        title: const Text(
           'Account',
-          style: TextStyle(
-            color: ink,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         shape: Border(bottom: BorderSide(color: p.border)),
       ),
@@ -229,7 +227,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                   user?.email ?? '',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: ink,
+                                    color: p.textPrimary,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -247,7 +245,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                   child: Text(
                                     user?.providerLabel ?? '',
                                     style: TextStyle(
-                                      color: ink,
+                                      color: p.textSecondary,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -274,7 +272,7 @@ class AccountSettingsScreen extends StatelessWidget {
                                 color: p.textSecondary,
                               ),
                               const SizedBox(width: 12),
-                              Text('Appearance', style: TextStyle(color: ink)),
+                              const Text('Appearance'),
                             ],
                           ),
                           const SizedBox(height: 10),
@@ -286,7 +284,34 @@ class AccountSettingsScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 22),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Image.asset(
+                            'assets/images/aural_logo.png',
+                            width: 46,
+                            height: 46,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Aural by Kirok Ai',
+                                style: TextStyle(color: p.textPrimary, fontSize: 14),
+                              ),
+                              Text(
+                                'v.2.4.1',
+                                style: TextStyle(color: p.textMuted, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                     GlassCard(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -298,15 +323,10 @@ class AccountSettingsScreen extends StatelessWidget {
                           Icon(Icons.font_download_outlined,
                               color: p.textSecondary),
                           const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Font Style',
-                              style: TextStyle(color: ink),
-                            ),
-                          ),
+                          const Expanded(child: Text('Font Style')),
                           Text(
                             _fontNames[settings.fontStyle] ?? '',
-                            style: TextStyle(color: ink),
+                            style: TextStyle(color: p.textSecondary),
                           ),
                           Icon(Icons.chevron_right, color: p.textSecondary),
                         ],
@@ -334,80 +354,47 @@ class AccountSettingsScreen extends StatelessWidget {
                               native.isEmpty || target.isEmpty
                                   ? 'Language'
                                   : 'Language ($native → $target)',
-                              style: TextStyle(color: ink),
                             ),
                           ),
                           Icon(Icons.chevron_right, color: p.textSecondary),
                         ],
                       ),
                     ),
-                    if (level != null) ...[
+                    if (user?.targetLang != null) ...[
                       const SizedBox(height: 14),
                       GlassCard(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 18,
                         ),
-                        onTap: () => _pickLevel(context, settings.targetLang),
+                        onTap: () => _pickLevel(context),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.signal_cellular_alt,
-                              color: p.textSecondary,
-                            ),
+                            Icon(Icons.school_outlined, color: p.textSecondary),
                             const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Level in $target',
-                                style: TextStyle(color: ink),
+                            const Expanded(child: Text('Level')),
+                            Text(
+                              _levelName(
+                                user?.levels?[user.targetLang] ?? 'beginner',
                               ),
+                              style: TextStyle(color: p.textSecondary),
                             ),
-                            Text(level, style: TextStyle(color: ink)),
                             Icon(Icons.chevron_right, color: p.textSecondary),
                           ],
                         ),
                       ),
                     ],
                     const SizedBox(height: 28),
-                    _ActionRow(
+                    _AccountRow(
                       icon: Icons.logout,
-                      iconColor: ink,
                       label: 'Logout',
                       onTap: auth.logout,
                     ),
-                    _ActionRow(
+                    _AccountRow(
                       icon: Icons.delete_outline,
                       iconColor: AppColors.error,
                       label: 'Delete Account',
-                      onTap: () => _deleteAccount(context),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Image.asset(
-                      'assets/images/aural_logo.png',
-                      width: 46,
-                      height: 46,
-                      filterQuality: FilterQuality.medium,
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Aural by Kirok Ai',
-                          style: TextStyle(color: ink, fontSize: 14),
-                        ),
-                        Text(
-                          'v.2.4.1',
-                          style: TextStyle(color: ink, fontSize: 12),
-                        ),
-                      ],
+                      onTap: () => _confirmDelete(context),
                     ),
                   ],
                 ),
@@ -420,38 +407,29 @@ class AccountSettingsScreen extends StatelessWidget {
   }
 }
 
-/// Every text on this page: white on dark, black on light.
-Color _ink(AuralPalette p) => p.isDark ? Colors.white : Colors.black;
-
-/// A small icon and label at the end of the page.
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
+/// A small icon and text row, white on dark and black on light.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
     required this.icon,
-    required this.iconColor,
     required this.label,
     required this.onTap,
+    this.iconColor,
   });
 
   final IconData icon;
-  final Color iconColor;
   final String label;
   final VoidCallback onTap;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    final color = context.palette.isDark ? Colors.white : Colors.black;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      leading: Icon(icon, size: 19, color: iconColor ?? color),
+      title: Text(label, style: TextStyle(color: color, fontSize: 14)),
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 19, color: iconColor),
-            const SizedBox(width: 12),
-            Text(label, style: TextStyle(color: _ink(context.palette))),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -503,13 +481,13 @@ class _ThemeToggle extends StatelessWidget {
                         label,
                         style: TextStyle(
                           fontSize: 13,
-                          color: _ink(p),
+                          color: on ? p.textPrimary : p.textMuted,
                         ),
                       ),
                       if (note != null)
                         Text(
                           note,
-                          style: TextStyle(fontSize: 9, color: _ink(p)),
+                          style: TextStyle(fontSize: 9, color: p.textMuted),
                         ),
                     ],
                   ),

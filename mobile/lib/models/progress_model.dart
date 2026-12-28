@@ -5,18 +5,17 @@ class LanguageProgress {
     required this.code,
     required this.turns,
     this.level,
-    this.points = 0,
     this.mastery,
     this.trend,
+    this.points = 0,
   });
+
+  final double points;
 
   final String code;
   final int turns;
 
   final String? level;
-
-  /// Points in this language; the level follows from them.
-  final double points;
 
   /// 0..100, null until there are enough attempts.
   final int? mastery;
@@ -56,11 +55,9 @@ class ProgressData {
       for (final code in codes)
         LanguageProgress(
           code: code,
+          points: (map(map(json['languages'])[code])['points'] as num?)?.toDouble() ?? 0,
           turns: _int(turns[code]),
           level: map(map(json['languages'])[code])['level'] as String?,
-          points:
-              (map(map(json['languages'])[code])['points'] as num?)?.toDouble() ??
-                  0,
           mastery: (map(map(json['languages'])[code])['mastery'] as num?)?.toInt(),
           trend: map(map(json['languages'])[code])['trend'] as String?,
         ),

@@ -235,64 +235,50 @@ class _WeekChart extends StatelessWidget {
   }
 }
 
+/// Points where each level starts, and its place along the bar.
+const _steps = [
+  ('Beginner', 0, 0.0),
+  ('Intermediate', 2000, 0.4),
+  ('Advanced', 5000, 0.65),
+  ('Fluent', 10000, 1.0),
+];
+
+double _fillFor(double points) {
+  for (var i = 1; i < _steps.length; i++) {
+    final (_, from, start) = _steps[i - 1];
+    final (_, to, end) = _steps[i];
+    if (points < to) {
+      return start + (end - start) * (points - from) / (to - from);
+    }
+  }
+  return 1;
+}
+
 class _LanguageCard extends StatelessWidget {
-  const _LanguageCard({
-    required this.name,
-    required this.language,
-  });
+  const _LanguageCard({required this.name, required this.language});
 
   final String name;
   final LanguageProgress language;
 
-  /// (level, its first point, its place on the bar from 0 to 1).
-  static const _levels = [
-    ('Beginner', 0, 0.0),
-    ('Intermediate', 2000, 0.38),
-    ('Advanced', 5000, 0.62),
-    ('Fluent', 10000, 1.0),
-  ];
-
-  /// The bar is not linear: it runs evenly from one tick to the next.
-  static double _fill(double points) {
-    for (var i = 1; i < _levels.length; i++) {
-      final (_, from, start) = _levels[i - 1];
-      final (_, to, end) = _levels[i];
-      if (points < to) {
-        return start + (end - start) * math.max(0, points - from) / (to - from);
-      }
-    }
-    return 1;
-  }
-
-  /// "50", "0.5" or "12.25", without trailing zeros.
-  static String _number(double value) => value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
-
-  static String _status(double points) {
-    final now = _number(points);
-    for (final (name, from, _) in _levels) {
-      if (points < from) {
-        return '($now) — Current points: $now, '
-            'reach $from points to become $name';
-      }
-    }
-    return '($now) — Current points: $now';
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final level = language.level;
-    final detail = [
-      if (level != null && level.isNotEmpty)
-        '${level[0].toUpperCase()}${level.substring(1)}',
-      '${language.turns} turns',
-    ].join(' · ');
+    final level = (language.level ?? '').isEmpty ? 'beginner' : language.level!;
+    final title = '${level[0].toUpperCase()}${level.substring(1)}';
+    final points = language.points;
+    final shown = points == points.roundToDouble()
+        ? '${points.round()}'
+        : points.toStringAsFixed(1);
+    final rank = _steps.indexWhere((s) => s.$1 == title);
+    final next = _steps.where((s) => s.$2 > points && _steps.indexOf(s) > rank);
+    final goal = next.isEmpty
+        ? ''
+        : ', reach ${next.first.$2} points to become ${next.first.$1}';
+    final small = TextStyle(color: p.textPrimary, fontSize: 10, height: 1.2);
     return GlassCard(
       padding: const EdgeInsets.all(12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -300,7 +286,7 @@ class _LanguageCard extends StatelessWidget {
                 child: Text(name, style: TextStyle(color: p.textPrimary)),
               ),
               Text(
-                detail,
+                '$title · ${language.turns} turns',
                 style: const TextStyle(color: AppColors.orange, fontSize: 13),
               ),
               if (language.trend != null)
@@ -319,108 +305,73 @@ class _LanguageCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            height: 5,
-            decoration: BoxDecoration(
-              color: p.surfaceElevated,
-              borderRadius: BorderRadius.circular(3),
+          SizedBox(
+            height: 12,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Container(
+                  height: 5,
+                  alignment: Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                    color: p.surfaceElevated,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  // A beginner's bar stays empty; only the spark moves.
+                  child: rank <= 0
+                      ? null
+                      : FractionallySizedBox(
+                          widthFactor: _fillFor(points),
+                          heightFactor: 1,
+                          child: const _PulsingBar(),
+                        ),
+                ),
+                const SizedBox(width: 12, height: 7, child: _PulsingBar()),
+                for (final (_, _, at) in _steps)
+                  Align(
+                    alignment: Alignment(at * 2 - 1, 0),
+                    child: Container(width: 1.5, height: 12, color: p.textPrimary),
+                  ),
+              ],
             ),
+          ),
+          const SizedBox(height: 3),
+          SizedBox(
+            height: 26,
             child: Stack(
               children: [
-                FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: _fill(language.points),
-                  heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: AppColors.accentGradient,
-                      borderRadius: BorderRadius.circular(3),
+                for (final (label, from, at) in _steps)
+                  Align(
+                    alignment: Alignment(at * 2 - 1, -1),
+                    child: Text(
+                      from == 0 ? label : '$label\n$from+',
+                      textAlign: TextAlign.center,
+                      textScaler: TextScaler.noScaling,
+                      style: small,
                     ),
                   ),
-                ),
-                const SizedBox(width: 14, height: 5, child: _PulsingSpark()),
               ],
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            _status(language.points),
+            '($shown) Current points: $shown$goal',
             style: TextStyle(color: p.textSecondary, fontSize: 11),
           ),
-          const SizedBox(height: 8),
-          const _LevelTicks(_levels),
         ],
       ),
     );
   }
 }
 
-/// Upright marks along the foot of the box, in line with the bar above.
-class _LevelTicks extends StatelessWidget {
-  const _LevelTicks(this.levels);
-
-  final List<(String, int, double)> levels;
-
-  static const _labelWidth = 64.0;
+class _PulsingBar extends StatefulWidget {
+  const _PulsingBar();
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final ink = p.isDark ? Colors.white : p.textPrimary;
-    return LayoutBuilder(
-      builder: (context, box) => SizedBox(
-        height: 36,
-        child: Stack(
-          children: [
-            for (final (name, points, at) in levels) ...[
-              Positioned(
-                left: at * (box.maxWidth - 1.5),
-                child: Container(width: 1.5, height: 8, color: ink),
-              ),
-              Positioned(
-                top: 10,
-                left: _labelLeft(at, box.maxWidth),
-                width: _labelWidth,
-                height: 26,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment(at * 2 - 1, -1),
-                  child: Text(
-                    points == 0 ? name : '$name\n(${_grouped(points)}+)',
-                    textAlign: at == 0
-                        ? TextAlign.left
-                        : (at == 1 ? TextAlign.right : TextAlign.center),
-                    style: TextStyle(color: ink, fontSize: 9, height: 1.3),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Centred under its mark, but never past either end of the box.
-  static double _labelLeft(double at, double width) {
-    final double last = math.max(0.0, width - _labelWidth);
-    return (at * width - _labelWidth / 2).clamp(0.0, last).toDouble();
-  }
-
-  static String _grouped(int points) =>
-      points < 10000 ? '$points' : '${points ~/ 1000},000';
+  State<_PulsingBar> createState() => _PulsingBarState();
 }
 
-/// The small loading animation at the start of the bar.
-class _PulsingSpark extends StatefulWidget {
-  const _PulsingSpark();
-
-  @override
-  State<_PulsingSpark> createState() => _PulsingSparkState();
-}
-
-class _PulsingSparkState extends State<_PulsingSpark>
+class _PulsingBarState extends State<_PulsingBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
@@ -440,7 +391,7 @@ class _PulsingSparkState extends State<_PulsingSpark>
       opacity: _pulse,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.orange,
+          gradient: AppColors.accentGradient,
           borderRadius: BorderRadius.circular(3),
         ),
       ),

@@ -55,7 +55,11 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
 
   /// Characters in the audio of the last reply, which may repeat a phrase.
   int get spokenLength =>
-      _lastCues.fold(0, (total, cue) => total + cue.text.length);
+      _lastCues.fold(
+        0,
+        (total, cue) =>
+            total + stripSoundTags(cue.text).replaceAll(RegExp(r'\s*\([^()]*\)'), '').length,
+      );
 
   /// The answer button just tapped, until the reply arrives.
   String? selectedOption;
@@ -230,6 +234,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       fromUser: false,
       text: result.replyText,
       id: result.messageId,
+      extra: result.replyExtra,
       options: result.options,
     );
     if (result.feedback.isNotEmpty && result.audioCues.length > 1) {

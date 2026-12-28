@@ -207,7 +207,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  /// Returns an error message, or null once the account is gone.
+  /// Deletes the account and signs out; returns the error text if it fails.
   Future<String?> deleteAccount() async {
     try {
       await _authService.deleteAccount();

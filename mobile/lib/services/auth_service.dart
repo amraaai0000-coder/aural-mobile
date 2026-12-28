@@ -157,7 +157,6 @@ class AuthService {
     return UserModel.fromJson(payload);
   }
 
-  /// Deletes the signed-in account and everything stored for it.
   Future<void> deleteAccount() async {
     await _apiClient.deleteJson('/api/auth/account');
   }
