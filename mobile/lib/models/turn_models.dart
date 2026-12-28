@@ -4,7 +4,11 @@ class ChatMessage {
     required this.text,
     this.id,
     this.extra = '',
+    this.options = const [],
   });
+
+  /// Answer buttons shown under an AI message; never spoken.
+  final List<String> options;
 
   /// Shown under the text but never spoken, such as the practice example.
   final String extra;
@@ -78,8 +82,15 @@ class TurnResult {
     required this.audioCues,
     this.messageId,
     this.replyExtra = '',
+    this.options = const [],
+    this.feedback = '',
+    this.feedbackId,
   });
 
+  /// Check of the last quiz answer, shown and spoken before [replyText].
+  final String feedback;
+  final int? feedbackId;
+  final List<String> options;
   final String replyExtra;
   final String? sessionId;
   final String replyText;
@@ -236,6 +247,12 @@ class RoleplayTurnRequest {
       };
 }
 
+List<String> optionsFrom(Object? raw) => [
+      if (raw is List)
+        for (final item in raw)
+          if (item.toString().trim().isNotEmpty) item.toString().trim(),
+    ];
+
 /// Removes every [LAUGH] or <happy> style tag from on-screen text.
 String stripSoundTags(String text) => text
     .replaceAll(RegExp(r'\[[^\[\]\n]*\]|<[^<>\n]*>'), '')
@@ -251,8 +268,14 @@ class RoleplayTurnResponse {
     required this.audioCues,
     this.messageId,
     this.sessionLang,
+    this.options = const [],
+    this.feedback = '',
+    this.feedbackMessageId,
   });
 
+  final String feedback;
+  final int? feedbackMessageId;
+  final List<String> options;
   final int? messageId;
 
   /// Null until the learner has chosen the language for this session.
@@ -271,6 +294,9 @@ class RoleplayTurnResponse {
     final sessionId = json['session_id']?.toString();
     return RoleplayTurnResponse(
       messageId: _intOrNull(json['message_id']),
+      options: optionsFrom(json['options']),
+      feedback: stripSoundTags((json['feedback'] ?? '').toString()),
+      feedbackMessageId: _intOrNull(json['feedback_message_id']),
       sessionLang: json['session_lang']?.toString(),
       sessionId: sessionId == null || sessionId.isEmpty ? null : sessionId,
       roleId: (json['role_id'] ?? '').toString(),

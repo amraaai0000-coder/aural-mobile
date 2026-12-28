@@ -83,11 +83,20 @@ class _RoleplaySessionScreenState extends State<RoleplaySessionScreen>
       body: SafeArea(
         child: VoiceSessionBody(
           viewModel: _vm,
+          showEndButton: true,
+          endingLabel: 'Ending roleplay...',
+          // Hanging up closes the call screen.
+          onEnded: () {
+            if (ModalRoute.of(context)?.isCurrent ?? false) {
+              Navigator.of(context).pop();
+            }
+          },
           onPickVoice: () => pickVoice(
             context,
             session: _vm,
             defaultVoiceId: widget.role.defaultVoiceId,
             mode: 'roleplay',
+            role: widget.role,
           ),
         ),
       ),

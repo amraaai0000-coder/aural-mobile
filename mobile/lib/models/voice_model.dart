@@ -109,7 +109,7 @@ const List<RoleVoiceFallback> kFallbackRoles = [
   ),
   RoleVoiceFallback(
     roleId: 'teacher_tutor',
-    title: 'Teacher / Tutor',
+    title: 'Teacher',
     defaultVoiceId: 'ishita_hi_edtech',
     voiceIds: [
       'ishita_hi_edtech',

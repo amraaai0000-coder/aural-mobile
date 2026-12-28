@@ -135,6 +135,7 @@ class SessionDetail {
           messages.add(ChatMessage(
             fromUser: fromUser,
             text: text,
+            options: fromUser ? const [] : optionsFrom(message['options']),
             id: !fromUser && id is num ? id.toInt() : null,
           ));
         }

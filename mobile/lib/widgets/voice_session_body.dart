@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../viewmodels/voice_session_viewmodel.dart';
 import 'aural_orb.dart';
 import 'live_turn.dart';
+import 'option_list.dart';
 import 'session_control_bar.dart';
 import 'transcript_overlay.dart';
 
@@ -22,12 +23,18 @@ class VoiceSessionBody extends StatefulWidget {
     required this.onPickVoice,
     this.showStartLabel = false,
     this.showEndButton = false,
+    this.endingLabel = 'Ending session...',
+    this.onEnded,
   });
 
   final VoiceSessionViewModel viewModel;
   final VoidCallback onPickVoice;
   final bool showStartLabel;
   final bool showEndButton;
+  final String endingLabel;
+
+  /// Called once the session has finished ending.
+  final VoidCallback? onEnded;
 
   @override
   State<VoiceSessionBody> createState() => _VoiceSessionBodyState();
@@ -90,6 +97,21 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
             'then tap the mic again.'
         : vm.error;
 
+    // Only the newest line may offer options, so a check hides the old ones.
+    // A tapped option stays visible until its reply arrives.
+    final question = vm.selectedOption != null
+        ? vm.messages.where((m) => !m.fromUser).lastOrNull
+        : vm.messages.lastOrNull;
+    final options = hasText && question != null && !question.fromUser
+        ? question.options
+        : const <String>[];
+    // They appear together, once the question has been typed out.
+    final typed = options.isEmpty || vm.selectedOption != null
+        ? null
+        : revealedChars(vm, question!, heard);
+    final showOptions =
+        options.isNotEmpty && (typed == null || typed >= question!.text.length);
+
     return Column(
       children: [
         Expanded(
@@ -97,14 +119,18 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
             builder: (context, box) {
               final size = math.min(
                 220.0,
-                math.min(box.maxWidth * 0.62, box.maxHeight * 0.45),
+                math.min(
+                  box.maxWidth * 0.62,
+                  box.maxHeight * (options.isEmpty ? 0.45 : 0.28),
+                ),
               );
               return Column(
                 children: [
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOutCubic,
-                    height: box.maxHeight * (hasText ? 0.52 : 1),
+                    height: box.maxHeight *
+                        (options.isNotEmpty ? 0.34 : (hasText ? 0.52 : 1)),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -134,7 +160,7 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                           Padding(
                             padding: const EdgeInsets.only(top: 20),
                             child: Text(
-                              'Ending session...',
+                              widget.endingLabel,
                               style: TextStyle(color: p.textSecondary),
                             ),
                           ),
@@ -148,10 +174,23 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                               horizontal: 24,
                               vertical: 8,
                             ),
-                            child: LiveTurn(
-                              viewModel: vm,
-                              processing: processing,
-                              heard: heard,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                LiveTurn(
+                                  viewModel: vm,
+                                  processing: processing,
+                                  heard: heard,
+                                ),
+                                if (showOptions)
+                                  OptionList(
+                                    // A new question starts a fresh list.
+                                    key: ObjectKey(question),
+                                    options: options,
+                                    selected: vm.selectedOption,
+                                    onChoose: vm.chooseOption,
+                                  ),
+                              ],
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -174,7 +213,12 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
           muted: vm.muted,
           ending: ending,
           voiceName: voice,
-          onEnd: widget.showEndButton && vm.active ? vm.end : null,
+          onEnd: widget.showEndButton && vm.active
+              ? () async {
+                  await vm.end();
+                  if (mounted) widget.onEnded?.call();
+                }
+              : null,
           onMic: vm.toggleMic,
           onChat: () => setState(() => _transcript = true),
           onVoice: widget.onPickVoice,

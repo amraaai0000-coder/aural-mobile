@@ -57,6 +57,14 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
   int get spokenLength =>
       _lastCues.fold(0, (total, cue) => total + cue.text.length);
 
+  /// The answer button just tapped, until the reply arrives.
+  String? selectedOption;
+  String? _queuedOption;
+
+  /// The next question, held back until the check has been heard.
+  ChatMessage? _pendingQuestion;
+  List<AudioCue> _pendingCues = const [];
+
   String voiceId;
   String? sessionId;
   final List<ChatMessage> messages = [];
@@ -154,6 +162,123 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     if (last != null) await playReply(last);
   }
 
+  /// Sends a tapped or typed option, cutting off the question if it is playing.
+  Future<void> chooseOption(String option) async {
+    final text = option.trim();
+    if (text.isEmpty || !active || thinking || selectedOption != null) return;
+    if (orbState == OrbState.ending) return;
+    if (_busy && orbState != OrbState.speaking) return;
+    selectedOption = text;
+    _paused = false;
+    if (_busy) {
+      _queuedOption = text;
+      _interrupted = true;
+      _notify();
+      await _tts.stop();
+      return;
+    }
+    await _sendOption(text);
+  }
+
+  Future<void> _sendOption(String text) async {
+    final epoch = _epoch;
+    _busy = true;
+    _resumable = false;
+    _dropLive();
+    orbState = OrbState.thinking;
+    level.value = 0;
+    error = null;
+    _notify();
+    try {
+      await _capture.stop();
+      if (epoch != _epoch) return;
+      await _exchange(text, epoch);
+    } on ApiException catch (e) {
+      if (epoch == _epoch) error = e.message;
+    } catch (_) {
+      if (epoch == _epoch) error = 'Something went wrong. Please try again.';
+    } finally {
+      if (epoch == _epoch) {
+        _busy = false;
+        thinking = false;
+        selectedOption = null;
+        await _afterPlayback();
+      }
+    }
+  }
+
+  /// Adds the learner's line, asks the server and speaks the reply.
+  Future<void> _exchange(String text, int epoch) async {
+    // Answering before the question appeared: keep the conversation in order.
+    final unasked = _pendingQuestion;
+    if (unasked != null) {
+      _pendingQuestion = null;
+      messages.add(unasked);
+    }
+    if (text.isNotEmpty) {
+      messages.add(ChatMessage(fromUser: true, text: text));
+    }
+    thinking = true;
+    _notify();
+
+    final result = await sendTurn(text);
+    if (epoch != _epoch) return;
+    sessionId = result.sessionId ?? sessionId;
+    thinking = false;
+    selectedOption = null;
+    final reply = ChatMessage(
+      fromUser: false,
+      text: result.replyText,
+      id: result.messageId,
+      extra: result.replyExtra,
+      options: result.options,
+    );
+    if (result.feedback.isNotEmpty && result.audioCues.length > 1) {
+      messages.add(ChatMessage(
+        fromUser: false,
+        text: result.feedback,
+        id: result.feedbackId,
+      ));
+      // _afterPlayback asks the question once the check is over.
+      _pendingQuestion = reply;
+      _pendingCues = result.audioCues.sublist(1);
+      await speakReply(
+        result.feedbackId,
+        result.audioCues.sublist(0, 1),
+        epoch,
+      );
+      return;
+    }
+    if (reply.text.isNotEmpty) messages.add(reply);
+    await speakReply(result.messageId, result.audioCues, epoch);
+  }
+
+  /// Shows the held question and speaks it.
+  Future<void> _askQuestion(ChatMessage question) async {
+    final epoch = _epoch;
+    _pendingQuestion = null;
+    _busy = true;
+    _resumable = false;
+    _interrupted = false;
+    try {
+      // The mic may be open after a pause.
+      _dropLive();
+      await _capture.stop();
+      if (epoch != _epoch) return;
+      messages.add(question);
+      await speakReply(question.id, _pendingCues, epoch);
+    } on ApiException catch (e) {
+      if (epoch == _epoch) error = e.message;
+    } catch (_) {
+      if (epoch == _epoch) error = 'Could not play the question.';
+    } finally {
+      if (epoch == _epoch) {
+        _busy = false;
+        await _afterPlayback();
+      }
+    }
+  }
+
   /// Plays one AI message from its saved audio.
   Future<void> playReply(ChatMessage message) async {
     if (!active) return;
@@ -207,11 +332,22 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
 
   Future<void> _afterPlayback() async {
     playingId = null;
+    final option = _queuedOption;
+    _queuedOption = null;
+    if (option != null && !_paused) {
+      orbState = OrbState.idle;
+      return _sendOption(option);
+    }
     final next = _queued;
     _queued = null;
     if (next != null && !_paused) {
       orbState = OrbState.idle;
       return playReply(next);
+    }
+    // A paused check keeps the question back until it is played to the end.
+    final question = _pendingQuestion;
+    if (question != null && !_paused && !_held && !_resumable) {
+      return _askQuestion(question);
     }
     await _listen();
   }
@@ -227,7 +363,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       if (!_busy) orbState = OrbState.idle;
       _notify();
     } else if (!_busy) {
-      await _listen();
+      await _afterPlayback();
     } else {
       _notify();
     }
@@ -247,6 +383,10 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     if (!active) return;
     muted = true;
     _paused = true;
+    if (_queuedOption != null) {
+      _queuedOption = null;
+      selectedOption = null;
+    }
     level.value = 0;
     _dropLive();
     if (!_busy) orbState = OrbState.idle;
@@ -264,7 +404,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
 
   Future<void> releaseCapture() async {
     _held = false;
-    if (active && !_busy) await _listen();
+    if (active && !_busy) await _afterPlayback();
   }
 
   Future<void> end() async {
@@ -319,6 +459,9 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     _resumable = false;
     _lastCues = const [];
     _queued = null;
+    _queuedOption = null;
+    _pendingQuestion = null;
+    selectedOption = null;
     messages.clear();
     sessionId = null;
     error = null;
@@ -418,25 +561,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       if (text.isEmpty && !repliesToSilence) return;
       partial = '';
       _resumable = false;
-      if (text.isNotEmpty) {
-        messages.add(ChatMessage(fromUser: true, text: text));
-      }
-      thinking = true;
-      _notify();
-
-      final result = await sendTurn(text);
-      if (epoch != _epoch) return;
-      sessionId = result.sessionId ?? sessionId;
-      thinking = false;
-      if (result.replyText.isNotEmpty) {
-        messages.add(ChatMessage(
-          fromUser: false,
-          text: result.replyText,
-          id: result.messageId,
-          extra: result.replyExtra,
-        ));
-      }
-      await speakReply(result.messageId, result.audioCues, epoch);
+      await _exchange(text, epoch);
     } on ApiException catch (e) {
       if (epoch == _epoch) error = e.message;
     } catch (_) {

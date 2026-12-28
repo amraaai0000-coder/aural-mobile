@@ -12,6 +12,7 @@ class RoleplayService {
   static const String turnPath = '/api/roleplay/turn';
   static const String ttsPath = '/api/roleplay/tts';
   static const String startPath = '/api/roleplay/start';
+  static const String endPath = '/api/roleplay/end';
 
   final ApiClient _api;
 
@@ -25,6 +26,10 @@ class RoleplayService {
       for (final item in list)
         if (item is Map<String, dynamic>) RoleModel.fromJson(item),
     ];
+  }
+
+  Future<void> end(String sessionId) async {
+    await _api.postJson(endPath, {'session_id': sessionId});
   }
 
   /// Opens a session with the "which language" question.

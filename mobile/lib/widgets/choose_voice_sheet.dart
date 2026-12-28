@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_state.dart';
+import '../core/constants.dart';
+import '../models/role_model.dart';
 import '../models/voice_model.dart';
 import '../services/tts_player.dart';
 import '../theme/app_colors.dart';
@@ -18,10 +20,12 @@ Future<void> pickVoice(
   required VoiceSessionViewModel session,
   required String defaultVoiceId,
   required String mode,
+  RoleModel? role,
 }) async {
   final services = context.read<AppServices>();
   await session.holdCapture();
-  final voices = await services.catalog.voices(mode: mode);
+  var voices = await services.catalog.voices(mode: mode);
+  if (role != null) voices = voicesForRole(role, voices);
   if (!context.mounted) return session.releaseCapture();
 
   final chosen = await showModalBottomSheet<String>(
@@ -39,6 +43,27 @@ Future<void> pickVoice(
   );
   if (chosen != null) session.setVoice(chosen);
   await session.releaseCapture();
+}
+
+/// The role's own voices in its order. A friend only gets their own gender.
+List<VoiceModel> voicesForRole(RoleModel role, List<VoiceModel> voices) {
+  final byId = {for (final voice in voices) voice.id: voice};
+  final bundled = {
+    for (final voice in AppConstants.fallbackVoices) voice.id: voice,
+  };
+  final wrong = switch (role.id) {
+    'male_friend' => 'female',
+    'female_friend' => 'male',
+    _ => null,
+  };
+  return [
+    for (final id in role.voiceIds)
+      if ((byId[id] ?? bundled[id]) case final VoiceModel voice)
+        if (wrong == null ||
+            (voice.gender.isNotEmpty ? voice.gender : bundled[id]?.gender) !=
+                wrong)
+          voice,
+  ];
 }
 
 class ChooseVoiceSheet extends StatefulWidget {

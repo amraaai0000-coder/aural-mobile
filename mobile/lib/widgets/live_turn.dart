@@ -74,7 +74,17 @@ class _LiveTurnState extends State<LiveTurn> {
         vm.messages.length > 1 &&
         vm.messages[vm.messages.length - 2].fromUser;
     final Widget line;
-    if (live || (last != null && last.fromUser) || loadingAfterUser) {
+    // After a tap the question stays, so the chosen button is seen with it.
+    final tapped = vm.selectedOption != null;
+    final question = tapped
+        ? vm.messages.where((m) => !m.fromUser).lastOrNull
+        : null;
+    if (question != null) {
+      line = KeyedSubtree(
+        key: ValueKey('question-${question.id}'),
+        child: TurnText(message: question),
+      );
+    } else if (live || (last != null && last.fromUser) || loadingAfterUser) {
       final message = live
           ? ChatMessage(fromUser: true, text: vm.partial)
           : vm.messages.lastWhere((m) => m.fromUser);
