@@ -16,15 +16,12 @@ int? revealedChars(
   ChatMessage message,
   SpeechProgress? heard,
 ) {
-  if (message.fromUser ||
+  // Only a new reply is typed; a replay or an old message shows all its text.
+  if (!identical(message, vm.typing) ||
       vm.orbState != OrbState.speaking ||
       !vm.reportsProgress) {
     return null;
   }
-  final speaking = vm.playingId != null
-      ? message.id == vm.playingId
-      : identical(message, vm.messages.lastWhere((m) => !m.fromUser));
-  if (!speaking) return null;
   if (heard == null) return 0;
   final shown = spokenTextLength(message.text);
   final total = math.max(vm.spokenLength, shown);
@@ -39,9 +36,13 @@ class LiveTurn extends StatefulWidget {
     required this.viewModel,
     required this.processing,
     this.heard,
+    this.bottomInset = 0,
   });
 
   final VoiceSessionViewModel viewModel;
+
+  /// Room under the line, so the newest words stay above the faded edge.
+  final double bottomInset;
 
   /// Speech has ended and Aural's first word has not been heard yet.
   final bool processing;
@@ -62,6 +63,24 @@ class _LiveTurnState extends State<LiveTurn> {
     );
   });
 
+  /// The newest AI line. Its icon is the agent while quiet, the small orb while
+  /// heard and a play button while paused. Only this message plays from here.
+  Widget _reply(ChatMessage message, [int? spoken]) {
+    final vm = widget.viewModel;
+    // Zero characters heard: the reply is still on its way.
+    final waiting = spoken == 0;
+    final playing = !waiting && identical(message, vm.speakingMessage);
+    return TurnText(
+      message: message,
+      spoken: spoken,
+      marked: true,
+      voiceId: vm.voiceId,
+      playing: playing,
+      agent: !identical(message, vm.pausedMessage),
+      onPlay: waiting || !vm.canReplay ? null : () => vm.playReply(message),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
@@ -72,6 +91,7 @@ class _LiveTurnState extends State<LiveTurn> {
         widget.processing &&
         !vm.thinking &&
         vm.orbState == OrbState.speaking &&
+        identical(last, vm.typing) &&
         vm.messages.length > 1 &&
         vm.messages[vm.messages.length - 2].fromUser;
     final Widget line;
@@ -83,7 +103,7 @@ class _LiveTurnState extends State<LiveTurn> {
     if (question != null) {
       line = KeyedSubtree(
         key: ValueKey('question-${question.id}'),
-        child: TurnText(message: question),
+        child: _reply(question),
       );
     } else if (live || (last != null && last.fromUser) || loadingAfterUser) {
       final message = live
@@ -99,50 +119,54 @@ class _LiveTurnState extends State<LiveTurn> {
       if (spoken != null) _follow();
       line = KeyedSubtree(
         key: ValueKey('aural-${vm.messages.length}'),
-        child: TurnText(message: last, spoken: spoken),
+        child: _reply(last, spoken),
       );
     } else {
       line = const SizedBox.shrink(key: ValueKey('none'));
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [...previous, if (current != null) current],
-          ),
-          // The old line leaves upwards; the new one rises from below.
-          transitionBuilder: (child, animation) {
-            final incoming = child.key == line.key;
-            return AnimatedBuilder(
-              animation: animation,
-              child: child,
-              builder: (context, child) => Opacity(
-                opacity: animation.value,
-                child: Transform.translate(
-                  offset: Offset(
-                    0,
-                    (incoming ? 8 : -8) * (1 - animation.value),
-                  ),
-                  child: child,
-                ),
-              ),
-            );
-          },
-          child: SizedBox(key: line.key, width: double.infinity, child: line),
-        ),
-        if (vm.thinking)
-          const Padding(
-            padding: EdgeInsets.only(top: 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: PendingReply(),
+    return Padding(
+      padding: EdgeInsets.only(bottom: widget.bottomInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, if (current != null) current],
             ),
+            // The old line leaves upwards; the new one rises from below.
+            transitionBuilder: (child, animation) {
+              final incoming = child.key == line.key;
+              return AnimatedBuilder(
+                animation: animation,
+                child: child,
+                builder: (context, child) => Opacity(
+                  opacity: animation.value,
+                  child: Transform.translate(
+                    offset: Offset(
+                      0,
+                      (incoming ? 8 : -8) * (1 - animation.value),
+                    ),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            child:
+                SizedBox(key: line.key, width: double.infinity, child: line),
           ),
-      ],
+          if (vm.thinking || loadingAfterUser)
+            const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PendingReply(),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

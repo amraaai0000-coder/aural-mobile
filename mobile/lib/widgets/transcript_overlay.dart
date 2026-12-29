@@ -13,7 +13,8 @@ class TranscriptList extends StatelessWidget {
     required this.messages,
     this.pending = false,
     this.onPlay,
-    this.playingId,
+    this.speaking,
+    this.voiceId,
     this.spokenOf,
   });
 
@@ -23,7 +24,10 @@ class TranscriptList extends StatelessWidget {
   final List<ChatMessage> messages;
   final bool pending;
   final ValueChanged<ChatMessage>? onPlay;
-  final int? playingId;
+
+  /// The message whose audio is playing; it shows the small orb.
+  final ChatMessage? speaking;
+  final String? voiceId;
 
   @override
   Widget build(BuildContext context) {
@@ -45,13 +49,18 @@ class TranscriptList extends StatelessWidget {
         itemBuilder: (context, reversed) {
           final i = count - 1 - reversed;
           if (i == messages.length) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Center(child: PendingReply()),
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PendingReply(marked: true, voiceId: voiceId),
+              ),
             );
           }
           final message = messages[i];
           return Column(
+            key: ObjectKey(message),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (message.fromUser && i > 0)
                 Padding(
@@ -64,8 +73,9 @@ class TranscriptList extends StatelessWidget {
                 message: message,
                 spoken: spokenOf?.call(message),
                 dimmed: i < latest,
-                textAlign: TextAlign.center,
-                playing: message.id != null && message.id == playingId,
+                marked: true,
+                voiceId: voiceId,
+                playing: identical(message, speaking),
                 onPlay: onPlay == null || message.fromUser || message.id == null
                     ? null
                     : () => onPlay!(message),
@@ -89,13 +99,21 @@ class TranscriptOverlay extends StatelessWidget {
     required this.onClose,
     required this.onVoice,
     this.onPlay,
-    this.playingId,
+    this.speaking,
+    this.voiceId,
     this.spokenOf,
+    this.playState = PlayState.play,
+    this.onTogglePlay,
   });
 
   final int? Function(ChatMessage)? spokenOf;
   final ValueChanged<ChatMessage>? onPlay;
-  final int? playingId;
+  final ChatMessage? speaking;
+  final String? voiceId;
+
+  /// The play or pause button of the bottom row.
+  final PlayState playState;
+  final VoidCallback? onTogglePlay;
   final List<ChatMessage> messages;
   final bool pending;
   final bool muted;
@@ -116,7 +134,8 @@ class TranscriptOverlay extends StatelessWidget {
               messages: messages,
               pending: pending,
               onPlay: onPlay,
-              playingId: playingId,
+              speaking: speaking,
+              voiceId: voiceId,
               spokenOf: spokenOf,
             ),
           ),
@@ -143,6 +162,7 @@ class TranscriptOverlay extends StatelessWidget {
                     color: p.textSecondary,
                   ),
                 ),
+                PlayButton(state: playState, onPressed: onTogglePlay),
                 Expanded(
                   child: Center(
                     child: Semantics(

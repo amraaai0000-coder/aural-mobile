@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/turn_models.dart';
+import '../models/voice_session_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../viewmodels/settings_viewmodel.dart';
+import 'aural_orb.dart';
 
 /// A (pronunciation) with the space before it: read on screen, never spoken.
 final _bracket = RegExp(r'\s*\([^()]*\)');
@@ -28,53 +30,84 @@ int revealIndex(String text, int heard) {
   return math.min(at + left, text.length);
 }
 
-/// One plain "You:" or "Aural:" line, never a bubble.
+Color _auralBlue(BuildContext context) =>
+    context.palette.isDark ? AppColors.auralBlue : const Color(0xFF2B6CA3);
+
+/// One plain line, never a bubble. The learner's starts with "You:". An AI line
+/// starts with its small orb, a play button or the agent icon, then ":-".
 class TurnText extends StatelessWidget {
   const TurnText({
     super.key,
     required this.message,
     this.dimmed = false,
-    this.textAlign = TextAlign.start,
-    this.onPlay,
+    this.marked = false,
+    this.voiceId,
     this.playing = false,
+    this.agent = false,
+    this.onPlay,
     this.spoken,
   });
 
   /// Characters heard so far; later words are not shown. Null shows all.
   final int? spoken;
 
-  /// Shows a play button beside an AI message.
-  final VoidCallback? onPlay;
+  /// Starts an AI message with its icon and ":-".
+  final bool marked;
+
+  /// Voice of the small orb.
+  final String? voiceId;
+
+  /// This message's audio is playing.
   final bool playing;
+
+  /// Shows the agent icon instead of the play button while nothing plays.
+  final bool agent;
+  final VoidCallback? onPlay;
 
   final ChatMessage message;
   final bool dimmed;
-  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final blue = p.isDark ? AppColors.auralBlue : const Color(0xFF2B6CA3);
-    final labelColor = message.fromUser ? p.textMuted : blue;
+    final blue = _auralBlue(context);
     final bodyColor = dimmed
         ? (message.fromUser ? p.textSecondary : blue)
         : p.textPrimary;
     final font = context.select<SettingsViewModel, String?>(
       (settings) => settings.chatFontFamily,
     );
-    final text = Text.rich(
+    final icon = playing || agent || onPlay != null;
+    return Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: message.fromUser ? 'You: ' : 'Aural: ',
-            style: TextStyle(color: labelColor),
-          ),
+          if (message.fromUser)
+            TextSpan(text: 'You: ', style: TextStyle(color: p.textMuted))
+          else if (marked) ...[
+            if (icon)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: ReplyMark(
+                  playing: playing,
+                  agent: agent,
+                  voiceId: voiceId,
+                  onPlay: onPlay,
+                ),
+              ),
+            TextSpan(text: icon ? ' :- ' : ':- ', style: TextStyle(color: blue)),
+          ],
           if (spoken == null)
             TextSpan(text: message.text, style: TextStyle(color: bodyColor))
           else
             for (final word in RegExp(r'\([^()]*\)|\s+|[^\s(]+|\(').allMatches(message.text))
               if (word.start < spoken!)
                 TextSpan(text: word[0], style: TextStyle(color: bodyColor)),
+          // The reply is here but its audio has not started yet.
+          if (spoken == 0 && !message.fromUser)
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: TypingDots(),
+            ),
           if (spoken == null && message.extra.isNotEmpty)
             TextSpan(
               text: '\n\n${message.extra}',
@@ -82,43 +115,99 @@ class TurnText extends StatelessWidget {
             ),
         ],
       ),
-      textAlign: textAlign,
       style: TextStyle(fontSize: 16, height: 1.45, fontFamily: font),
     );
-    if (onPlay == null) return text;
+  }
+}
+
+/// The start of an AI line: the small orb of the voice while it is heard,
+/// otherwise a play button or the agent (robot) line icon.
+class ReplyMark extends StatelessWidget {
+  const ReplyMark({
+    super.key,
+    required this.playing,
+    this.agent = false,
+    this.voiceId,
+    this.onPlay,
+  });
+
+  /// About one line of text.
+  static const double size = 24;
+
+  final bool playing;
+  final bool agent;
+  final String? voiceId;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 150),
+        child: playing
+            ? AuralOrb(
+                key: const ValueKey('orb'),
+                size: size,
+                voiceId: voiceId,
+                state: OrbState.speaking,
+              )
+            : IconButton(
+                key: ValueKey(agent ? 'agent' : 'play'),
+                tooltip: 'Play',
+                onPressed: onPlay,
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: size, height: size),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                // The agent icon keeps its colour when it cannot be tapped.
+                disabledColor: _auralBlue(context),
+                icon: Icon(
+                  agent ? Icons.smart_toy_outlined : Icons.play_circle_outline,
+                  size: agent ? 20 : 22,
+                  color: _auralBlue(context),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Shown while the reply is on its way: the agent icon on the voice screen, the
+/// small orb in the chat view.
+class PendingReply extends StatelessWidget {
+  const PendingReply({super.key, this.marked = false, this.voiceId});
+
+  final bool marked;
+  final String? voiceId;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          tooltip: playing ? 'Pause' : 'Play',
-          onPressed: onPlay,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 40, height: 32),
-          style: IconButton.styleFrom(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          icon: Icon(
-            playing ? Icons.pause_circle_outline : Icons.play_circle_outline,
-            size: 24,
-            color: blue,
-          ),
+        ReplyMark(playing: marked, agent: !marked, voiceId: voiceId),
+        Text(
+          ' :- ',
+          style: TextStyle(color: _auralBlue(context), fontSize: 16),
         ),
-        Flexible(child: text),
+        const TypingDots(),
       ],
     );
   }
 }
 
-/// "Aural:" followed by three animated dots.
-class PendingReply extends StatefulWidget {
-  const PendingReply({super.key});
+/// Three dots that hop one after another.
+class TypingDots extends StatefulWidget {
+  const TypingDots({super.key});
 
   @override
-  State<PendingReply> createState() => _PendingReplyState();
+  State<TypingDots> createState() => _TypingDotsState();
 }
 
-class _PendingReplyState extends State<PendingReply>
+class _TypingDotsState extends State<TypingDots>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -131,46 +220,38 @@ class _PendingReplyState extends State<PendingReply>
     super.dispose();
   }
 
+  /// 0..1 height of dot [i]: each rises and falls a little after the one before.
+  double _lift(int i) {
+    final t = (_controller.value - i * 0.18) % 1.0;
+    return t < 0.4 ? math.sin(t / 0.4 * math.pi) : 0;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Aural: ',
-          style: TextStyle(
-            color: AppColors.auralBlue,
-            fontSize: 16,
-            fontFamily: context.select<SettingsViewModel, String?>(
-              (settings) => settings.chatFontFamily,
-            ),
-          ),
-        ),
-        AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) => Row(
-            children: [
-              for (var i = 0; i < 3; i++)
-                Container(
+    final color = context.palette.textPrimary.withValues(alpha: 0.75);
+    return SizedBox(
+      height: 18,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++)
+              Transform.translate(
+                offset: Offset(0, -5 * _lift(i)),
+                child: Container(
                   width: 7,
                   height: 7,
                   margin: const EdgeInsets.symmetric(horizontal: 2.5),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: p.textPrimary.withValues(
-                      alpha: 0.25 +
-                          0.75 *
-                              (1 -
-                                  ((_controller.value * 3 - i) % 3)
-                                      .clamp(0.0, 1.0)),
-                    ),
+                    color: color,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

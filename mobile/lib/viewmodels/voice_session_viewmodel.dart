@@ -105,6 +105,26 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
 
   bool get canReplay => active && _lastReply != null;
 
+  /// The new reply being heard for the first time; only this one is typed out.
+  ChatMessage? typing;
+
+  /// The AI message whose audio is playing now.
+  ChatMessage? get speakingMessage {
+    if (orbState != OrbState.speaking) return null;
+    if (playingId == null) return _lastReply;
+    return messages
+        .where((m) => !m.fromUser && m.id == playingId)
+        .firstOrNull;
+  }
+
+  /// The message that was paused part way, if it can still continue.
+  ChatMessage? get pausedMessage => !_resumable
+      ? null
+      : messages
+          .where((m) =>
+              !m.fromUser && m.id != null && m.id == _tts.loadedMessageId)
+          .firstOrNull;
+
   /// Language sent to speech to text.
   String get sttLang => 'unknown';
 
@@ -154,16 +174,19 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     if (epoch == _epoch) await _afterPlayback();
   }
 
-  /// The small button: pause while speaking, otherwise play the last reply.
-  Future<void> togglePlay() async {
+  /// The small button: pause while speaking, otherwise continue the paused
+  /// message or play the last reply. With [latestOnly], as on the voice screen,
+  /// an older paused message is left alone.
+  Future<void> togglePlay({bool latestOnly = false}) async {
     if (orbState == OrbState.speaking) {
       _interrupted = true;
       _resumable = true;
+      typing = null;
       await _tts.pause();
       return;
     }
-    final last = _lastReply;
-    if (last != null) await playReply(last);
+    final next = latestOnly ? _lastReply : pausedMessage ?? _lastReply;
+    if (next != null) await playReply(next);
   }
 
   /// Sends a tapped or typed option, cutting off the question if it is playing.
@@ -290,14 +313,14 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
       if (message.id == playingId) return togglePlay();
       _queued = message;
       _interrupted = true;
+      typing = null;
       await _tts.stop();
       return;
     }
     if (_busy) return;
     final epoch = _epoch;
     final isLast = identical(message, _lastReply);
-    final resume = isLast &&
-        _resumable &&
+    final resume = _resumable &&
         message.id != null &&
         _tts.loadedMessageId == message.id;
     _busy = true;
@@ -308,6 +331,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     level.value = 0;
     orbState = OrbState.speaking;
     playingId = message.id;
+    typing = null;
     _notify();
     try {
       await _capture.stop();
@@ -336,6 +360,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
 
   Future<void> _afterPlayback() async {
     playingId = null;
+    typing = null;
     final option = _queuedOption;
     _queuedOption = null;
     if (option != null && !_paused) {
@@ -460,6 +485,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     _busy = false;
     _paused = false;
     playingId = null;
+    typing = null;
     _resumable = false;
     _lastCues = const [];
     _queued = null;
@@ -587,6 +613,7 @@ abstract class VoiceSessionViewModel extends ChangeNotifier {
     _interrupted = false;
     orbState = OrbState.speaking;
     playingId = messageId;
+    typing = _lastReply;
     _notify();
     if (messageId != null) {
       // One saved file holds the whole reply.

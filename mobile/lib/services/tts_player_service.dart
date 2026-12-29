@@ -18,9 +18,23 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   int _generation = 0;
 
   _Clip? _clip;
+  Future<_Clip>? _loading;
   int? _loadedId;
   bool _sourceSet = false;
   bool _pauseRequested = false;
+
+  /// Completed by pause and stop, so that a play call ends at once instead of
+  /// waiting for a download. The download itself carries on.
+  Completer<void> _halt = Completer<void>();
+
+  void _release() {
+    if (!_halt.isCompleted) _halt.complete();
+  }
+
+  void _newHalt() {
+    _release();
+    _halt = Completer<void>();
+  }
 
   StreamSubscription<Duration>? _positions;
   bool _audible = false;
@@ -68,27 +82,54 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   ) async {
     final generation = ++_generation;
     _pauseRequested = false;
+    _newHalt();
     _silence();
     await _player?.stop();
-    var clip = _clip;
-    if (id == null || id != _loadedId || clip == null || clip.failed) {
-      _clip = null;
-      _loadedId = id;
-      _sourceSet = false;
+    var loading = _loading;
+    if (id == null ||
+        id != _loadedId ||
+        loading == null ||
+        (_clip?.failed ?? false)) {
       // The clip reads the whole response even if playback is paused or
       // stopped, so the server always finishes and saves the audio.
-      clip = _Clip(await fetch());
-      if (generation != _generation) return;
-      _clip = clip;
+      late final Future<_Clip> request;
+      request = fetch().then((source) {
+        final clip = _Clip(source);
+        if (identical(_loading, request)) _clip = clip;
+        return clip;
+      });
+      // A failed request is made again next time.
+      request.then<void>((_) {}, onError: (Object _) {
+        if (identical(_loading, request)) _loading = null;
+      });
+      loading = request;
+      if (generation == _generation) {
+        _clip = null;
+        _loadedId = id;
+        _sourceSet = false;
+        _loading = request;
+      }
     }
+    await _start(generation, loading);
+  }
+
+  Future<void> _start(int generation, Future<_Clip> loading) async {
+    if (generation != _generation) return;
     // Wait for the whole clip: the player then gets a known length, so it
     // never asks for the source again and the reply plays only once.
-    await clip.complete;
-    if (generation != _generation) return;
+    final clip = await Future.any<_Clip?>([
+      loading.then((clip) async {
+        await clip.complete;
+        return clip;
+      }),
+      _halt.future.then((_) => null),
+    ]);
+    if (clip == null || generation != _generation) return;
+    _clip = clip;
     _sourceSet = false;
     await _guard(generation, () async {
       await (_player ??= AudioPlayer())
-          .setAudioSource(_StreamingMp3Source(clip!));
+          .setAudioSource(_StreamingMp3Source(clip));
       if (generation != _generation) return;
       _sourceSet = true;
       await _run(generation);
@@ -99,7 +140,9 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   Future<void> playUrl(String url) async {
     final generation = ++_generation;
     _pauseRequested = false;
+    _newHalt();
     _clip = null;
+    _loading = null;
     _loadedId = null;
     await _player?.stop();
     await _guard(generation, () async {
@@ -112,6 +155,7 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   @override
   Future<void> pause() async {
     _pauseRequested = true;
+    _release();
     await _player?.pause();
   }
 
@@ -119,9 +163,15 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   Future<void> resume() async {
     final player = _player;
     final clip = _clip;
-    if (player == null || clip == null) return;
     final generation = ++_generation;
     _pauseRequested = false;
+    _newHalt();
+    // Paused before the download ended: wait for the rest, then play.
+    if (player == null || clip == null || !clip.done) {
+      final loading = _loading;
+      if (loading != null) await _start(generation, loading);
+      return;
+    }
     await _guard(generation, () async {
       // Start over after the end or a stop; otherwise keep the position.
       if (!_sourceSet ||
@@ -161,6 +211,7 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   @override
   Future<void> stop() async {
     _generation++;
+    _release();
     _silence();
     await _player?.stop();
   }
@@ -168,6 +219,7 @@ class TtsPlayerService implements TtsPlayer, SpeechProgressSource {
   @override
   Future<void> dispose() async {
     _generation++;
+    _release();
     _audible = false;
     await _positions?.cancel();
     _positions = null;

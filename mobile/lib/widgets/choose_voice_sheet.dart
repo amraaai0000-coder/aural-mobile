@@ -108,19 +108,33 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
     'te-IN': ['telugu', 'తెలుగు'],
   };
 
-  /// Voices of the typed language first, then bilingual ones, then the rest.
-  /// The order inside each group does not change.
+  /// Voices with the typed name come first (a whole name before the start of
+  /// one), then the typed language, then bilingual voices, then the rest. The
+  /// order inside each group does not change.
   List<VoiceModel> get _ordered {
     final query = _query.trim().toLowerCase();
     if (query.isEmpty) return widget.voices;
-    int group(VoiceModel voice) {
-      final names = _languageNames[voice.language] ?? const <String>[];
-      if (names.any((name) => name.startsWith(query))) return 0;
-      return voice.languageLabel.toLowerCase().contains(query) ? 1 : 2;
+    final words = query.split(RegExp(r'\s+'));
+
+    int byName(VoiceModel voice) {
+      final own = voice.displayName.toLowerCase();
+      if (words.contains(own)) return 0;
+      return words.any((word) => own.startsWith(word)) ? 1 : 2;
     }
 
+    int byLanguage(VoiceModel voice) {
+      final names = _languageNames[voice.language] ?? const <String>[];
+      if (words.any((word) => names.any((name) => name.startsWith(word)))) {
+        return 0;
+      }
+      final label = voice.languageLabel.toLowerCase();
+      return words.any((word) => label.contains(word)) ? 1 : 2;
+    }
+
+    int group(VoiceModel voice) => byName(voice) * 3 + byLanguage(voice);
+
     return [
-      for (var g = 0; g < 3; g++)
+      for (var g = 0; g < 9; g++)
         ...widget.voices.where((voice) => group(voice) == g),
     ];
   }
@@ -138,7 +152,7 @@ class _ChooseVoiceSheetState extends State<ChooseVoiceSheet> {
       decoration: InputDecoration(
         isDense: true,
         filled: false,
-        hintText: 'Type a language, e.g. Hindi',
+        hintText: 'Name or language',
         hintStyle: TextStyle(
           color: p.textMuted.withValues(alpha: 0.6),
           fontSize: 12,

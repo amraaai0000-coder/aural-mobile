@@ -43,6 +43,22 @@ class VoiceSessionBody extends StatefulWidget {
 class _VoiceSessionBodyState extends State<VoiceSessionBody> {
   bool _transcript = false;
 
+  PlayState _playState(VoiceSessionViewModel vm) => switch (vm.orbState) {
+        OrbState.thinking => PlayState.loading,
+        OrbState.speaking => PlayState.pause,
+        _ when vm.thinking => PlayState.loading,
+        _ => PlayState.play,
+      };
+
+  VoidCallback? _togglePlay(
+    VoiceSessionViewModel vm, {
+    bool latestOnly = false,
+  }) =>
+      vm.orbState != OrbState.ending &&
+              (vm.orbState == OrbState.speaking || vm.canReplay)
+          ? () => vm.togglePlay(latestOnly: latestOnly)
+          : null;
+
   @override
   Widget build(BuildContext context) {
     // Rebuilds when the reply's audio starts or stops; words update inside.
@@ -53,12 +69,15 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
       listenable: vm,
       builder: (context, _) {
         final voice = catalog.voiceName(vm.voiceId);
+        // Fixed for this child: the view that is fading out must not turn
+        // into the new one when the audio position changes.
+        final chat = _transcript;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
           child: ValueListenableBuilder<SpeechProgress?>(
-            key: ValueKey(_transcript ? 'transcript' : 'orb'),
+            key: ValueKey(chat ? 'transcript' : 'orb'),
             valueListenable: progress,
-            builder: (context, heard, _) => _transcript
+            builder: (context, heard, _) => chat
                 ? TranscriptOverlay(
                     messages: vm.messages,
                     pending: vm.thinking,
@@ -68,7 +87,10 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                     onClose: () => setState(() => _transcript = false),
                     onVoice: widget.onPickVoice,
                     onPlay: vm.playReply,
-                    playingId: vm.playingId,
+                    speaking: vm.speakingMessage,
+                    voiceId: vm.voiceId,
+                    playState: _playState(vm),
+                    onTogglePlay: _togglePlay(vm),
                     spokenOf: (m) => revealedChars(vm, m, heard),
                   )
                 : _main(context, vm, voice, heard),
@@ -117,6 +139,10 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
+              // Four clear lines of text, with a faded line above and below.
+              final line =
+                  MediaQuery.textScalerOf(context).scale(16) * 1.45;
+              final textHeight = math.min(line * 6, box.maxHeight * 0.5);
               final size = math.min(
                 220.0,
                 math.min(
@@ -129,8 +155,11 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOutCubic,
-                    height: box.maxHeight *
-                        (options.isNotEmpty ? 0.34 : (hasText ? 0.52 : 1)),
+                    height: options.isNotEmpty
+                        ? box.maxHeight * 0.34
+                        : (hasText
+                            ? box.maxHeight - textHeight
+                            : box.maxHeight),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -169,28 +198,46 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
                   ),
                   Expanded(
                     child: hasText
-                        ? SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 8,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                LiveTurn(
-                                  viewModel: vm,
-                                  processing: processing,
-                                  heard: heard,
-                                ),
-                                if (showOptions)
-                                  OptionList(
-                                    // A new question starts a fresh list.
-                                    key: ObjectKey(question),
-                                    options: options,
-                                    selected: vm.selectedOption,
-                                    onChoose: vm.chooseOption,
+                        ? ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (bounds) {
+                              final edge =
+                                  (line / bounds.height).clamp(0.0, 0.5);
+                              return LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: const [
+                                  Colors.transparent,
+                                  Colors.black,
+                                  Colors.black,
+                                  Colors.transparent,
+                                ],
+                                stops: [0, edge, 1 - edge, 1],
+                              ).createShader(bounds);
+                            },
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(24, line, 24, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  LiveTurn(
+                                    viewModel: vm,
+                                    processing: processing,
+                                    heard: heard,
+                                    bottomInset: showOptions ? 0 : line,
                                   ),
-                              ],
+                                  if (showOptions) ...[
+                                    OptionList(
+                                      // A new question starts a fresh list.
+                                      key: ObjectKey(question),
+                                      options: options,
+                                      selected: vm.selectedOption,
+                                      onChoose: vm.chooseOption,
+                                    ),
+                                    SizedBox(height: line),
+                                  ],
+                                ],
+                              ),
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -222,16 +269,8 @@ class _VoiceSessionBodyState extends State<VoiceSessionBody> {
           onMic: vm.toggleMic,
           onChat: () => setState(() => _transcript = true),
           onVoice: widget.onPickVoice,
-          processing: awaitingVoice,
-          playState: switch (vm.orbState) {
-            OrbState.thinking => PlayState.loading,
-            OrbState.speaking => PlayState.pause,
-            _ when vm.thinking => PlayState.loading,
-            _ => PlayState.play,
-          },
-          onPlay: !ending && (vm.orbState == OrbState.speaking || vm.canReplay)
-              ? vm.togglePlay
-              : null,
+          playState: _playState(vm),
+          onPlay: _togglePlay(vm, latestOnly: true),
         ),
       ],
     );

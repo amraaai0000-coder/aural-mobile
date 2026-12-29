@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -10,127 +8,44 @@ const double kSessionIconSize = 24;
 
 enum PlayState { play, loading, pause }
 
-/// Play or pause in a circle; a cyan ring turns while loading.
-class PlayButton extends StatefulWidget {
-  const PlayButton({
-    super.key,
-    required this.state,
-    this.onPressed,
-    this.processing = false,
-  });
-
-  /// Turns the ring while the reply is prepared, whatever the button shows.
-  final bool processing;
+/// Play or pause in a circle.
+class PlayButton extends StatelessWidget {
+  const PlayButton({super.key, required this.state, this.onPressed});
 
   final PlayState state;
   final VoidCallback? onPressed;
 
   @override
-  State<PlayButton> createState() => _PlayButtonState();
-}
-
-class _PlayButtonState extends State<PlayButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(PlayButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sync();
-  }
-
-  void _sync() {
-    if (widget.state != PlayState.loading && !widget.processing) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final loading = widget.state == PlayState.loading;
-    final pause = widget.state == PlayState.pause;
-    final enabled = widget.onPressed != null && !loading;
+    final loading = state == PlayState.loading;
+    final pause = state == PlayState.pause;
+    final enabled = onPressed != null && !loading;
     return IconButton(
       tooltip: loading ? 'Loading reply' : (pause ? 'Pause' : 'Play'),
-      onPressed: enabled ? widget.onPressed : null,
+      onPressed: enabled ? onPressed : null,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      icon: SizedBox.square(
-        dimension: 40,
-        child: AnimatedBuilder(
-          animation: _spin,
-          builder: (context, child) => CustomPaint(
-            painter: _RingPainter(
-              track: pause ? AppColors.orbCyan : p.borderStrong,
-              turn: loading || widget.processing ? _spin.value : null,
-            ),
-            child: child,
+      icon: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: pause ? AppColors.orbCyan : p.borderStrong,
+            width: 1.5,
           ),
-          child: Icon(
-            pause ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: kSessionIconSize,
-            color: pause
-                ? AppColors.orbCyan
-                : (enabled ? p.textSecondary : p.textMuted),
-          ),
+        ),
+        child: Icon(
+          pause ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          size: kSessionIconSize,
+          color: pause
+              ? AppColors.orbCyan
+              : (enabled ? p.textSecondary : p.textMuted),
         ),
       ),
     );
   }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter({required this.track, this.turn});
-
-  final Color track;
-  final double? turn;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(1.5);
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = track;
-    canvas.drawOval(rect, ring);
-    final t = turn;
-    if (t == null) return;
-    ring
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round
-      ..shader = SweepGradient(
-        colors: [
-          AppColors.orbCyan.withValues(alpha: 0),
-          AppColors.orbCyan,
-          AppColors.orbCyan,
-          AppColors.orbCyan.withValues(alpha: 0),
-        ],
-        transform: GradientRotation(t * 2 * math.pi),
-      ).createShader(rect);
-    canvas.drawArc(rect, 0, 2 * math.pi, false, ring);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.turn != turn || old.track != track;
 }
 
 class VoicePill extends StatelessWidget {
@@ -184,10 +99,8 @@ class SessionControlBar extends StatelessWidget {
     this.ending = false,
     this.playState = PlayState.play,
     this.onPlay,
-    this.processing = false,
   });
 
-  final bool processing;
   final PlayState playState;
 
   /// Null while there is nothing to play.
@@ -250,11 +163,7 @@ class SessionControlBar extends StatelessWidget {
               color: color,
             ),
           ),
-          PlayButton(
-            state: playState,
-            onPressed: onPlay,
-            processing: processing,
-          ),
+          PlayButton(state: playState, onPressed: onPlay),
           const SizedBox(width: 4),
           Expanded(
             child: Align(
