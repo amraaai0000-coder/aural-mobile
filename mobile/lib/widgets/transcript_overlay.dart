@@ -174,7 +174,9 @@ class TranscriptOverlay extends StatelessWidget {
                           dimension: 60,
                           child: Stack(
                             children: [
-                              const Center(child: AuralOrb(size: 56)),
+                              Center(
+                                child: AuralOrb(size: 56, voiceId: voiceId),
+                              ),
                               Positioned(
                                 top: 0,
                                 right: 0,
