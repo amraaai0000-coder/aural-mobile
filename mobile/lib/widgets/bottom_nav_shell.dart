@@ -17,6 +17,7 @@ import '../views/progress/progress_screen.dart';
 import '../views/roleplay/roleplay_list_screen.dart';
 import '../views/roleplay/roleplay_session_screen.dart';
 import 'nav_icons.dart';
+import 'learn_icon_painter.dart';
 
 /// Set after a language or level change, so the app lands on Practice.
 final ValueNotifier<bool> openPracticeRequest = ValueNotifier(false);
@@ -162,14 +163,17 @@ class AuralBottomNav extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelect;
 
-  static const labels = ['History', 'Practice', 'Roleplay', 'Progress'];
+  static const labels = ['History', 'Learn', 'Roleplay', 'Progress'];
 
   Widget _icon(int i, Color color) => switch (i) {
         0 => CustomPaint(
             size: const Size.square(24),
             painter: HistoryIconPainter(color),
           ),
-        1 => Icon(Icons.headset_mic_outlined, size: 24, color: color),
+        1 => CustomPaint(
+            size: const Size.square(24),
+            painter: LearnIconPainter(color),
+          ),
         2 => Icon(Icons.forum_outlined, size: 24, color: color),
         _ => CustomPaint(
             size: const Size.square(24),

@@ -79,7 +79,7 @@ class SessionSummary {
       id: _text(json['id'] ?? json['session_id']),
       title: title.isNotEmpty
           ? title
-          : (mode == 'roleplay' ? 'Roleplay session' : 'Practice session'),
+          : (mode == 'roleplay' ? 'Roleplay session' : 'Learn session'),
       mode: mode,
       nativeLang: _text(json['native_lang']),
       targetLang: _text(json['target_lang']),

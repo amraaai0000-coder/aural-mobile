@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/plan_cards.dart';
 import '../../widgets/profile_avatar.dart';
 import '../onboarding/language_selection_screen.dart';
 
@@ -114,8 +115,10 @@ class AccountSettingsScreen extends StatelessWidget {
     if (error != null && context.mounted) _message(context, error);
   }
 
+  static const _rowText = TextStyle(fontSize: 13);
+
   static const Map<String, String> _fontNames = {
-    'noto_serif': 'Noto Serif',
+    'noto_serif': 'Kirok Serif',
     'system': 'Default System',
   };
 
@@ -284,15 +287,116 @@ class AccountSettingsScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    UpgradePlanCard(
+                      onTap: () => _message(context, 'Plans are coming soon.'),
+                    ),
+                    const SizedBox(height: 9),
+                    WatchAdCard(
+                      onWatch: () => _message(context, 'Ads are coming soon.'),
+                    ),
+                    const SizedBox(height: 9),
+                    GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      onTap: () => _pickFont(context),
+                      child: Row(
+                        children: [
+                          Icon(Icons.font_download_outlined,
+                              color: p.textSecondary),
+                          const SizedBox(width: 12),
+                          const Expanded(child: Text('Font Style', style: _rowText)),
+                          Text(
+                            _fontNames[settings.fontStyle] ?? '',
+                            style: _rowText.copyWith(color: p.textSecondary),
+                          ),
+                          Icon(Icons.chevron_right, color: p.textSecondary),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LanguageSelectionScreen(
+                            isOnboarding: false,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.language, color: p.textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            // Long pairs shrink instead of wrapping.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                native.isEmpty || target.isEmpty
+                                    ? 'Language'
+                                    : 'Language ($native → $target)',
+                                style: _rowText,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: p.textSecondary),
+                        ],
+                      ),
+                    ),
+                    if (user?.targetLang != null) ...[
+                      const SizedBox(height: 9),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        onTap: () => _pickLevel(context),
+                        child: Row(
+                          children: [
+                            Icon(Icons.school_outlined, color: p.textSecondary),
+                            const SizedBox(width: 12),
+                            const Expanded(child: Text('Level', style: _rowText)),
+                            Text(
+                              _levelName(
+                                user?.levels?[user.targetLang] ?? 'beginner',
+                              ),
+                              style: _rowText.copyWith(color: p.textSecondary),
+                            ),
+                            Icon(Icons.chevron_right, color: p.textSecondary),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 28),
+                    _AccountRow(
+                      icon: Icons.logout,
+                      label: 'Logout',
+                      onTap: auth.logout,
+                    ),
+                    _AccountRow(
+                      icon: Icons.delete_outline,
+                      iconColor: AppColors.error,
+                      label: 'Delete Account',
+                      onTap: () => _confirmDelete(context),
+                    ),
+                    // Footer: the brand sits below the account actions.
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 22),
+                      padding: const EdgeInsets.only(top: 32, bottom: 8),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Image.asset(
                             'assets/images/aural_logo.png',
-                            width: 46,
-                            height: 46,
+                            width: 37,
+                            height: 37,
                             filterQuality: FilterQuality.medium,
                           ),
                           const SizedBox(width: 12),
@@ -311,90 +415,6 @@ class AccountSettingsScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                    ),
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 18,
-                      ),
-                      onTap: () => _pickFont(context),
-                      child: Row(
-                        children: [
-                          Icon(Icons.font_download_outlined,
-                              color: p.textSecondary),
-                          const SizedBox(width: 12),
-                          const Expanded(child: Text('Font Style')),
-                          Text(
-                            _fontNames[settings.fontStyle] ?? '',
-                            style: TextStyle(color: p.textSecondary),
-                          ),
-                          Icon(Icons.chevron_right, color: p.textSecondary),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 18,
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const LanguageSelectionScreen(
-                            isOnboarding: false,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.language, color: p.textSecondary),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              native.isEmpty || target.isEmpty
-                                  ? 'Language'
-                                  : 'Language ($native → $target)',
-                            ),
-                          ),
-                          Icon(Icons.chevron_right, color: p.textSecondary),
-                        ],
-                      ),
-                    ),
-                    if (user?.targetLang != null) ...[
-                      const SizedBox(height: 14),
-                      GlassCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 18,
-                        ),
-                        onTap: () => _pickLevel(context),
-                        child: Row(
-                          children: [
-                            Icon(Icons.school_outlined, color: p.textSecondary),
-                            const SizedBox(width: 12),
-                            const Expanded(child: Text('Level')),
-                            Text(
-                              _levelName(
-                                user?.levels?[user.targetLang] ?? 'beginner',
-                              ),
-                              style: TextStyle(color: p.textSecondary),
-                            ),
-                            Icon(Icons.chevron_right, color: p.textSecondary),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 28),
-                    _AccountRow(
-                      icon: Icons.logout,
-                      label: 'Logout',
-                      onTap: auth.logout,
-                    ),
-                    _AccountRow(
-                      icon: Icons.delete_outline,
-                      iconColor: AppColors.error,
-                      label: 'Delete Account',
-                      onTap: () => _confirmDelete(context),
                     ),
                   ],
                 ),
@@ -487,7 +507,7 @@ class _ThemeToggle extends StatelessWidget {
                       if (note != null)
                         Text(
                           note,
-                          style: TextStyle(fontSize: 9, color: p.textMuted),
+                          style: TextStyle(fontSize: 7.2, color: p.textMuted),
                         ),
                     ],
                   ),

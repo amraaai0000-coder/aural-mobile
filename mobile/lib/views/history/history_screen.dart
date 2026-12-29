@@ -105,7 +105,7 @@ class HistoryScreen extends StatelessWidget {
                 children: [
                   for (final (value, label) in const [
                     (HistoryFilter.all, 'All'),
-                    (HistoryFilter.practice, 'Practice'),
+                    (HistoryFilter.practice, 'Learn'),
                     (HistoryFilter.roleplay, 'Roleplay'),
                   ])
                     Padding(

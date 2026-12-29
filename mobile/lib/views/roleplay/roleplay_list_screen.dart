@@ -7,8 +7,8 @@ import '../../theme/app_theme.dart';
 import '../../viewmodels/progress_viewmodel.dart';
 import '../../viewmodels/roleplay_viewmodel.dart';
 import '../../widgets/app_top_bar.dart';
-import '../../widgets/aural_orb.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/role_avatar.dart';
 import 'roleplay_session_screen.dart';
 
 class RoleplayListScreen extends StatelessWidget {
@@ -76,7 +76,7 @@ class RoleplayListScreen extends StatelessWidget {
                     onTap: () => _open(context, role),
                     child: Row(
                       children: [
-                        const AuralOrb(size: 40, animate: false),
+                        RoleAvatar(roleId: role.id),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(

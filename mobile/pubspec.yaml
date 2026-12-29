@@ -33,4 +33,5 @@ flutter:
         - asset: assets/fonts/NotoSerif-Regular.ttf
   assets:
     - assets/images/aural_logo.png
+    - assets/images/roles/
     - assets/models/silero_vad.onnx

@@ -1,9 +1,11 @@
-# Frontend changes (prompt 15)
+# Frontend changes (prompts 15 to 18)
 
-- Bracket poora ek saath dikhta hai; baaki text audio ke saath word-by-word (LiveTurn + Transcript). Word timestamps nahi hain, isliye sync audio position se andaza hai.
-- Examples ab typed text ka hissa hain; Present/Past/Future labels hataye.
-- Level screen me Advanced; Account page par Level row.
-- Account page: logo/version Font Style ke upar, neeche Logout aur Delete Account (confirm ke saath).
-- Progress: bar points se, 4 ticks, current points line.
-- Flutter build/analyze nahi chalaya (GitHub Actions karega). Version nahi badla.
-- Pehle backend deploy karo, phir app.
+- Pronunciation brackets appear whole while the rest types along with the audio.
+- Level screen has "Advanced"; Account page has a Level row.
+- Account page: Logout and Delete Account, with logo and version as the footer.
+- Added Upgrade Plan and Watch Ad cards. UI only for now.
+- "Noto Serif" is labelled "Kirok Serif".
+- Progress bar is driven by points.
+- "Practice" is renamed to "Learn", with a book and sparkle tab icon.
+- Roleplay list shows robot avatars dressed for each role.
+- Not built or analyzed locally; please check the GitHub Actions run.
