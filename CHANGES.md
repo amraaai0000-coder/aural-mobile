@@ -1,4 +1,4 @@
-# Frontend changes (prompts 15 to 18)
+# Frontend changes
 
 - Pronunciation brackets appear whole while the rest types along with the audio.
 - Level screen has "Advanced"; Account page has a Level row.
